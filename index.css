@@ -1,0 +1,278 @@
+/* siyuan-doc-properties: Obsidian / Affine 风格文档属性面板 */
+.sdp-panel {
+    box-sizing: border-box;
+    margin: 10px 96px 0 96px;
+    padding: 4px 6px 6px;
+    border: 1px solid var(--b3-border-color);
+    border-radius: calc(var(--b3-border-radius, 6px) + 4px);
+    background-color: var(--b3-theme-surface-light, var(--b3-theme-surface));
+    color: var(--b3-theme-on-background);
+    font-family: var(--b3-font-family, inherit);
+    font-size: var(--b3-font-size, 14px);
+    line-height: 1.5;
+    transition: var(--b3-background-transition, background-color 0.15s ease);
+}
+
+.sdp-panel .sdp-icon {
+    display: block;
+    flex: none;
+    width: 15px;
+    height: 15px;
+}
+
+.sdp-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 4px;
+    border-radius: var(--b3-border-radius, 6px);
+    color: var(--b3-theme-on-surface);
+    cursor: pointer;
+    outline: none;
+    user-select: none;
+    transition: color 0.15s ease;
+}
+
+.sdp-header:hover,
+.sdp-header:focus-visible {
+    color: var(--b3-theme-on-background);
+}
+
+.sdp-chevron {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    transition: transform 0.15s ease;
+}
+
+.sdp-panel--collapsed .sdp-chevron {
+    transform: rotate(-90deg);
+}
+
+.sdp-heading {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+
+.sdp-count {
+    box-sizing: border-box;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background-color: var(--b3-theme-background-light, rgba(0, 0, 0, 0.08));
+    color: var(--b3-theme-on-surface);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 16px;
+    text-align: center;
+}
+
+.sdp-panel--collapsed .sdp-body {
+    display: none;
+}
+
+.sdp-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.sdp-row {
+    display: grid;
+    grid-template-columns: 20px minmax(96px, 220px) minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 6px;
+    min-height: 32px;
+    padding: 2px 6px 2px 4px;
+    border-radius: var(--b3-border-radius, 6px);
+    transition: var(--b3-background-transition, background-color 0.15s ease);
+}
+
+.sdp-row:hover {
+    background-color: var(--b3-list-hover, rgba(0, 0, 0, 0.05));
+}
+
+.sdp-type {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--b3-theme-on-surface);
+    opacity: 0.75;
+}
+
+.sdp-key {
+    box-sizing: border-box;
+    justify-self: start;
+    max-width: 100%;
+    padding: 2px 6px;
+    margin-left: -6px;
+    border-radius: 4px;
+    color: var(--b3-theme-on-surface);
+    font-size: 13px;
+    line-height: 20px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: var(--b3-background-transition, background-color 0.15s ease), color 0.15s ease;
+}
+
+.sdp-key:hover {
+    color: var(--b3-theme-on-background);
+    background-color: var(--b3-theme-background-light, rgba(0, 0, 0, 0.06));
+}
+
+.sdp-key--static,
+.sdp-key--static:hover {
+    color: var(--b3-theme-on-surface);
+    background-color: transparent;
+    cursor: default;
+}
+
+.sdp-value {
+    box-sizing: border-box;
+    justify-self: start;
+    max-width: 100%;
+    min-width: 0;
+    padding: 2px 6px;
+    margin-left: -6px;
+    border-radius: 4px;
+    color: var(--b3-theme-on-background);
+    font-size: 14px;
+    line-height: 20px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    cursor: text;
+    user-select: text;
+    transition: var(--b3-background-transition, background-color 0.15s ease);
+}
+
+.sdp-value:hover {
+    background-color: var(--b3-theme-background-light, rgba(0, 0, 0, 0.06));
+}
+
+.sdp-value--link {
+    color: var(--b3-theme-primary);
+}
+
+.sdp-value--static,
+.sdp-value--static:hover {
+    background-color: transparent;
+    cursor: default;
+}
+
+.sdp-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+}
+
+.sdp-row:hover .sdp-actions,
+.sdp-row:focus-within .sdp-actions,
+.sdp-actions--visible {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    .sdp-actions {
+        opacity: 1;
+    }
+}
+
+.sdp-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--b3-border-radius, 6px);
+    background: transparent;
+    color: var(--b3-theme-on-surface);
+    cursor: pointer;
+    transition: var(--b3-background-transition, background-color 0.15s ease), color 0.15s ease;
+}
+
+.sdp-icon-btn .sdp-icon {
+    width: 14px;
+    height: 14px;
+}
+
+.sdp-icon-btn:hover {
+    background-color: var(--b3-theme-background-light, rgba(0, 0, 0, 0.08));
+    color: var(--b3-theme-on-background);
+}
+
+.sdp-icon-btn--danger:hover {
+    color: var(--b3-theme-error, #eb5757);
+}
+
+.sdp-icon-btn--primary:hover {
+    color: var(--b3-theme-primary);
+}
+
+.sdp-add {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    margin-top: 2px;
+    padding: 5px 8px 5px 4px;
+    border: 0;
+    border-radius: var(--b3-border-radius, 6px);
+    background: transparent;
+    color: var(--b3-theme-on-surface);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+    transition: var(--b3-background-transition, background-color 0.15s ease), color 0.15s ease;
+}
+
+.sdp-add:hover {
+    background-color: var(--b3-list-hover, rgba(0, 0, 0, 0.05));
+    color: var(--b3-theme-on-background);
+}
+
+.sdp-add .sdp-icon {
+    width: 14px;
+    height: 14px;
+}
+
+.sdp-input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 26px;
+    padding: 0 8px;
+    border: 1px solid var(--b3-border-color);
+    border-radius: var(--b3-border-radius, 6px);
+    background-color: var(--b3-theme-background);
+    color: var(--b3-theme-on-background);
+    font: inherit;
+    font-size: 13px;
+    line-height: 24px;
+    outline: none;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.sdp-input::placeholder {
+    color: var(--b3-theme-on-surface);
+    opacity: 0.65;
+}
+
+.sdp-input:focus {
+    border-color: var(--b3-theme-primary);
+    box-shadow: 0 0 0 2px var(--b3-theme-primary-lightest, rgba(53, 120, 246, 0.2));
+}
+
+.sdp-row--add .sdp-type {
+    color: var(--b3-theme-primary);
+    opacity: 1;
+}

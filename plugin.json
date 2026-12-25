@@ -1,0 +1,31 @@
+{
+  "name": "siyuan-doc-properties",
+  "author": "Lord",
+  "version": "1.0.0",
+  "minAppVersion": "3.8.0",
+  "backends": [
+    "all"
+  ],
+  "frontends": [
+    "all"
+  ],
+  "disabledInPublish": true,
+  "displayName": {
+    "default": "Doc Properties",
+    "zh-CN": "文档属性面板",
+    "en": "Doc Properties"
+  },
+  "description": {
+    "default": "Show document custom properties as an Obsidian / Affine style panel below the title, with inline editing, adding, renaming and deleting.",
+    "zh-CN": "在文档标题下方以 Obsidian / Affine 风格展示自定义属性，支持内联编辑、新增、重命名与删除。",
+    "en": "Show document custom properties as an Obsidian / Affine style panel below the title, with inline editing, adding, renaming and deleting."
+  },
+  "keywords": [
+    "properties",
+    "attribute",
+    "metadata",
+    "属性",
+    "文档属性",
+    "custom"
+  ]
+}
