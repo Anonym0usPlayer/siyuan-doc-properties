@@ -2,7 +2,7 @@
   "name": "siyuan-doc-properties",
   "author": "Lord",
   "version": "1.0.0",
-  "icon": "icon.svg",
+  "icon": "icon.png",
   "readme": {
     "default": "README.md",
     "zh-CN": "README_zh_CN.md"
