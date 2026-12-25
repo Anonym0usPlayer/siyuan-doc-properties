@@ -2,6 +2,11 @@
   "name": "siyuan-doc-properties",
   "author": "Lord",
   "version": "1.0.0",
+  "icon": "icon.svg",
+  "readme": {
+    "default": "README.md",
+    "zh-CN": "README_zh_CN.md"
+  },
   "minAppVersion": "3.8.0",
   "backends": [
     "all"
