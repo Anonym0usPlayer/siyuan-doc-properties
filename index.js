@@ -672,9 +672,7 @@ class DocPropertiesPlugin extends Plugin {
             this.setAttrs(panel, { [next.key]: items.join(", ") }).then((ok) => {
                 if (!ok) {
                     this.restoreMultiQueue(panel, next);
-                    return;
                 }
-                this.flushMultiQueue(panel);
             });
             return;
         }
@@ -749,15 +747,13 @@ class DocPropertiesPlugin extends Plugin {
         if (BUILTIN_ATTRS.includes(name) || Object.values(BUILTIN_LABELS).includes(name)) {
             const key = Object.prototype.hasOwnProperty.call(BUILTIN_LABELS, name) ? name : Object.keys(BUILTIN_LABELS).find((item) => BUILTIN_LABELS[item] === name);
             if (key === "alias" || key === "tags") {
-                st.adding = false;
-                this.renderPanel(panel);
-                const role = key === "alias" ? "alias-input" : "tags-input";
-                const input = panel.querySelector(`[data-role="${role}"]`);
-                if (input) {
-                    if (value) input.value = value;
-                    input.focus();
-                    if (value) this.addMultiValue(panel, key, input);
+                if (!value) {
+                    valueInput.focus();
+                    showMessage(this.t("emptyValue"), 3000, "info");
+                    return;
                 }
+                st.adding = false;
+                this.addMultiValue(panel, key, { value });
                 return;
             }
             if (!value) {
@@ -818,6 +814,7 @@ class DocPropertiesPlugin extends Plugin {
                 st.focusSel = st.aliasDraft ? '[data-role="alias-input"]' : '[data-role="tags-input"]';
                 this.renderPanel(panel);
             }
+            if (st.pendingMulti.length) this.flushMultiQueue(panel);
             return true;
         } catch (err) {
             st.saving = false;

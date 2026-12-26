@@ -197,18 +197,6 @@
     color: var(--b3-theme-error, #eb5757);
 }
 
-.sdp-input--alias {
-    display: inline-block;
-    width: min(220px, 100%);
-    min-width: 100px;
-    padding: 3px 6px;
-    border: 0;
-    background: transparent;
-    color: var(--b3-theme-on-background);
-    font: inherit;
-    outline: none;
-}
-
 .sdp-row--aliases {
     grid-template-columns: 20px minmax(96px, 220px) minmax(0, 1fr) auto;
 }
@@ -318,6 +306,40 @@
 .sdp-input:focus {
     border-color: var(--b3-theme-primary);
     box-shadow: 0 0 0 2px var(--b3-theme-primary-lightest, rgba(53, 120, 246, 0.2));
+}
+
+.sdp-input.sdp-input--alias {
+    display: inline-block;
+    flex: 1 1 120px;
+    width: auto;
+    min-width: 96px;
+    max-width: 100%;
+    height: auto;
+    padding: 3px 6px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    line-height: 20px;
+}
+
+.sdp-input.sdp-input--alias:focus {
+    border: 0;
+    background: var(--b3-theme-background-light, rgba(0, 0, 0, 0.05));
+    box-shadow: none;
+}
+
+.sdp-input--key[list] {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.sdp-input--key[list]::-webkit-calendar-picker-indicator {
+    display: none !important;
+    width: 0;
+    height: 0;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
 }
 
 .sdp-row--add .sdp-type {
