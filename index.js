@@ -7,7 +7,7 @@ const STORAGE_ORDER_CACHE = "siyuan-doc-properties:order";
 const STORAGE_ORDER = "property-order.json";
 const VALID_SUFFIX = /^[a-z][a-z0-9-]*$/;
 const BUILTIN_ATTRS = ["bookmark", "name", "alias", "memo", "tags"];
-const BUILTIN_LABELS = { bookmark: "bookmark", name: "name", alias: "aliases", memo: "memo", tags: "tags" };
+const BUILTIN_LABELS = { bookmark: "bookmark", name: "name", alias: "alias", memo: "memo", tags: "tags" };
 const BUILTIN_SUGGESTIONS = Object.values(BUILTIN_LABELS);
 
 const TYPE_ICONS = {

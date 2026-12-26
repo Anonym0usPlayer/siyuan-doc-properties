@@ -19,7 +19,7 @@ Install **Doc Properties** from SiYuan's Bazaar, or copy this repository's files
 
 ## Use
 
-Open a document. Click a value to edit it; press Enter to save or Escape to cancel. Click a custom property name to rename it. Use **Add property** to create a property; the name suggestions include `bookmark`, `name`, `aliases`, `memo`, and `tags`, which write to the matching SiYuan built-in attributes. For aliases and tags, type a value and press Enter to add it, then click × beside an item to remove it. Hover a row to reveal its delete button. Drag the type icon at the left of a row to reorder it; after focusing the icon, you can also use Alt+↑/↓. New properties appear at the end. Click the panel heading to collapse or expand it.
+Open a document. Click a value to edit it; press Enter to save or Escape to cancel. Click a custom property name to rename it. Use **Add property** to create a property; the name suggestions include `bookmark`, `name`, `alias`, `memo`, and `tags`, which write to the matching SiYuan built-in attributes. For aliases and tags, type a value and press Enter to add it, then click × beside an item to remove it. Hover a row to reveal its delete button. Drag the type icon at the left of a row to reorder it; after focusing the icon, you can also use Alt+↑/↓. New properties appear at the end. Click the panel heading to collapse or expand it.
 
 Property names are stored with the `custom-` prefix. The suffix is normalized to lowercase letters, digits, and hyphens, and must begin with a letter. Values are stored as strings using SiYuan's block attribute API.
 
