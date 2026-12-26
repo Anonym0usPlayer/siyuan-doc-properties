@@ -701,9 +701,14 @@ class DocPropertiesPlugin extends Plugin {
                 } else if (ev.key === "Escape") {
                     ev.preventDefault();
                     if (st.saving) return;
-                    if (role === "alias-input") st.aliasDraft = "";
-                    else st.tagsDraft = "";
-                    target.value = "";
+                    const key = role === "alias-input" ? "alias" : "tags";
+                    if (String(target.value || "").trim() !== "") {
+                        this.addMultiValue(panel, key, target);
+                    } else {
+                        if (role === "alias-input") st.aliasDraft = "";
+                        else st.tagsDraft = "";
+                        target.value = "";
+                    }
                 }
                 return;
             }
@@ -781,6 +786,19 @@ class DocPropertiesPlugin extends Plugin {
                         return;
                     }
                     this.commitAdd(panel);
+                }, 0);
+                return;
+            }
+            if (role === "alias-input" || role === "tags-input") {
+                const st = panel.__sdpState;
+                if (!st) return;
+                const key = role === "alias-input" ? "alias" : "tags";
+                if (String(target.value || "").trim() === "") return;
+                setTimeout(() => {
+                    if (panel.__sdpState !== st || st.sorting) return;
+                    const input = panel.querySelector(`[data-role="${role}"]`);
+                    if (!input || String(input.value || "").trim() === "") return;
+                    this.addMultiValue(panel, key, input);
                 }, 0);
                 return;
             }
