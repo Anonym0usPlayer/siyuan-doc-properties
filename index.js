@@ -766,6 +766,16 @@ class DocPropertiesPlugin extends Plugin {
             const role = target.getAttribute("data-role");
             if (role === "add-key") {
                 this.hideSuggestions(panel);
+                const st = panel.__sdpState;
+                if (st && st.adding && String(target.value || "").trim() === "") {
+                    setTimeout(() => {
+                        if (panel.__sdpState !== st || !st.adding) return;
+                        if (String(target.value || "").trim() !== "") return;
+                        const active = document.activeElement;
+                        if (document.hasFocus() && active instanceof HTMLInputElement && active.getAttribute("data-role") === "add-key" && panel.contains(active)) return;
+                        this.cancelAdding(panel);
+                    }, 0);
+                }
                 return;
             }
             if (role !== "value-input" && role !== "key-input") return;
