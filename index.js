@@ -36,7 +36,6 @@ const FALLBACK_TEXT = {
         updatedExisting: "已更新同名属性的值",
         removeValue: "移除此值",
         addAlias: "输入别名后按 Enter 添加",
-        addTag: "输入标签后按 Enter 添加",
         dragHandle: "拖动排序",
         movedProperty: "已移动属性",
         saveFailed: "保存属性失败",
@@ -64,7 +63,6 @@ const FALLBACK_TEXT = {
         updatedExisting: "Updated the value of the existing property",
         removeValue: "Remove this value",
         addAlias: "Type an alias and press Enter to add",
-        addTag: "Type a tag and press Enter to add",
         dragHandle: "Drag to reorder",
         movedProperty: "Moved property",
         saveFailed: "Failed to save property",
@@ -499,7 +497,7 @@ class DocPropertiesPlugin extends Plugin {
             const items = this.parseAliases(value);
             const chips = items.map((item, index) => `<span class="sdp-alias-chip">${esc(item)}${readonly ? "" : `<button class="sdp-alias-remove" type="button" data-action="remove-multi-value" data-index="${index}" data-key="${esc(key)}" title="${esc(this.t("removeValue"))}">×</button>`}</span>`).join("");
             const role = key === "alias" ? "alias-input" : "tags-input";
-            const placeholder = key === "alias" ? this.t("addAlias") : this.t("addTag");
+            const placeholder = key === "alias" ? this.t("addAlias") : "";
             const draft = key === "alias" ? st.aliasDraft : st.tagsDraft;
             valueCell = `<div class="sdp-alias-values">${chips}${readonly ? "" : `<input class="sdp-input sdp-input--alias" data-role="${role}" type="text" value="${esc(draft || "")}" placeholder="${esc(placeholder)}" spellcheck="false" autocomplete="off">`}</div>`;
         } else if (editKind === "value") {
