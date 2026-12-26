@@ -4,8 +4,9 @@ An Obsidian- and Affine-inspired custom properties panel for SiYuan Note. It app
 
 ## Features
 
-- View `custom-*` block attributes in a compact, collapsible panel.
+- View `custom-*` attributes and common built-in block attributes in a compact, collapsible panel.
 - Edit values inline, rename keys, add properties, and remove properties.
+- Edit bookmarks, names, aliases, remarks, and tags. Aliases and tags can be added or removed one item at a time.
 - Infer a display type from the value: text, number, checkbox, URL, date, or list.
 - Follow the active SiYuan light or dark theme.
 - Refresh open panels when SiYuan broadcasts attribute updates.
@@ -17,13 +18,14 @@ Install **Doc Properties** from SiYuan's Bazaar, or copy this repository's files
 
 ## Use
 
-Open a document with custom attributes. Click a value to edit it; press Enter to save or Escape to cancel. Click a property name to rename it. Use **Add property** to create a property, and hover a row to reveal its delete button. Click the panel heading to collapse or expand it.
+Open a document. Click a value to edit it; press Enter to save or Escape to cancel. Click a custom property name to rename it. Use **Add property** to create a property; the name suggestions include `bookmark`, `name`, `aliases`, `remark`, and `tags`, which write to the matching SiYuan built-in attributes. For aliases and tags, type a value and press Enter to add it, then click × beside an item to remove it. Hover a row to reveal its delete button. Click the panel heading to collapse or expand it.
 
 Property names are stored with the `custom-` prefix. The suffix is normalized to lowercase letters, digits, and hyphens, and must begin with a letter. Values are stored as strings using SiYuan's block attribute API.
 
 ## Scope and limitations
 
-- Only `custom-*` attributes are shown; built-in attributes such as `title`, `type`, and `updated` are intentionally omitted.
+- Built-in properties use SiYuan's `bookmark`, `name`, `alias`, `memo`, and `tags` keys. Internal tag metadata attributes are hidden; tags are read from and written through the `tags` attribute.
+- Other built-in attributes such as `title`, `type`, and `updated` are intentionally omitted.
 - Display types are inferred from the current value and are visual hints, not separate typed storage.
 - Empty values are not saved.
 - The panel edits the current document's attributes; it does not provide a schema or workspace-wide property manager.

@@ -218,6 +218,7 @@ class DocPropertiesPlugin extends Plugin {
             saving: false,
             aliasDraft: "",
             tagsDraft: "",
+            pendingMulti: [],
             focusSel: null,
             rev: 0,
             _titleEl: null,
@@ -280,28 +281,16 @@ class DocPropertiesPlugin extends Plugin {
         const attrs = {};
         const data = res.data || {};
         Object.keys(data).forEach((name) => {
-            if (name.startsWith(PREFIX) || BUILTIN_ATTRS.includes(name) || name.startsWith("sy-tag-")) attrs[name] = data[name];
-        });
-        const tagAttrs = {};
-        Object.keys(data).filter((name) => name.startsWith("sy-tag-")).forEach((name) => { tagAttrs[name] = data[name]; });
-        Object.keys(attrs).filter((name) => name.startsWith("sy-tag-")).forEach((name) => delete attrs[name]);
-        if (Object.keys(tagAttrs).length) {
-            attrs.tags = this.tagsFromAttrs(tagAttrs);
-        }
-        Object.defineProperty(attrs, "_tagAttrs", { value: tagAttrs, enumerable: false });
-        return attrs;
-    }
-
-    tagsFromAttrs(data) {
-        const values = Object.keys(data).flatMap((name) => {
-            try {
-                const parsed = JSON.parse(data[name]);
-                return parsed && typeof parsed === "object" ? Object.keys(parsed) : [];
-            } catch (err) {
-                return [];
+            // SiYuan stores tag timestamps in internal attributes. They are not
+            // user-facing properties; the API exposes the real tags as "tags".
+            if (name.startsWith("sy-tag-") || name.startsWith("custom-sy-tag-")) return;
+            if (BUILTIN_ATTRS.includes(name)) {
+                if (String(data[name] == null ? "" : data[name]).trim()) attrs[name] = data[name];
+                return;
             }
+            if (name.startsWith(PREFIX)) attrs[name] = data[name];
         });
-        return Array.from(new Set(values)).join(", ");
+        return attrs;
     }
 
     async refresh(panel) {
@@ -313,8 +302,6 @@ class DocPropertiesPlugin extends Plugin {
             const attrs = await this.fetchAttrs(st.docId);
             if (panel.__sdpState !== st || st.rev !== rev) return;
             st.attrs = attrs;
-            st.tagAttrs = attrs._tagAttrs || {};
-            delete st.attrs._tagAttrs;
             st.loaded = true;
             if (st.editing || st.adding) return;
             this.renderPanel(panel);
@@ -416,8 +403,7 @@ class DocPropertiesPlugin extends Plugin {
             const actionAttr = readonly ? "" : ` data-action="edit-value" data-key="${esc(key)}"`;
             const titleAttr = readonly ? "" : ` title="${esc(this.t("editValueTitle"))}"`;
             const cls = `sdp-value${type === "url" ? " sdp-value--link" : ""}${readonly ? " sdp-value--static" : ""}`;
-            const display = key === "bookmark" ? this.bookmarkLabel(value) : value;
-            valueCell = `<span class="${cls}"${actionAttr}${titleAttr}>${esc(display)}</span>`;
+            valueCell = `<span class="${cls}"${actionAttr}${titleAttr}>${esc(value)}</span>`;
         }
 
         let actionsCell;
@@ -490,6 +476,16 @@ class DocPropertiesPlugin extends Plugin {
                 default:
                     break;
             }
+        });
+
+        panel.addEventListener("input", (ev) => {
+            const target = ev.target;
+            if (!(target instanceof HTMLInputElement)) return;
+            const role = target.getAttribute("data-role");
+            const st = panel.__sdpState;
+            if (!st) return;
+            if (role === "alias-input") st.aliasDraft = target.value;
+            else if (role === "tags-input") st.tagsDraft = target.value;
         });
 
         panel.addEventListener("keydown", (ev) => {
@@ -653,40 +649,49 @@ class DocPropertiesPlugin extends Plugin {
 
     addMultiValue(panel, key, input) {
         const st = panel && panel.__sdpState;
-        const item = String(input && input.value || "").trim();
-        if (!st || !item) return;
+        const items = this.parseAliases(input && input.value);
+        if (!st || !items.length) return;
         const draftKey = key === "alias" ? "aliasDraft" : "tagsDraft";
-        if (st.saving) {
-            st[draftKey] = item;
-            input.value = "";
-            return;
-        }
-        const items = this.parseAliases(st.attrs[key] || "");
-        if (items.includes(item)) {
-            st[draftKey] = "";
-            input.value = "";
-            return;
-        }
-        items.push(item);
         st[draftKey] = "";
-        const role = key === "alias" ? "alias-input" : "tags-input";
-        st.focusSel = `[data-role="${role}"]`;
-        this.setAttrs(panel, { [key]: items.join(", ") }).then((ok) => {
-            if (!st[draftKey]) return;
-            const pending = st[draftKey];
-            st[draftKey] = "";
-            if (!ok) {
-                st[draftKey] = pending;
-                st.focusSel = `[data-role="${role}"]`;
-                this.renderPanel(panel);
-                return;
-            }
-            const aliasInput = panel.querySelector(`[data-role="${role}"]`);
-            if (aliasInput) {
-                aliasInput.value = pending;
-                this.addMultiValue(panel, key, aliasInput);
-            }
+        input.value = "";
+        items.forEach((item) => st.pendingMulti.push({ key, item }));
+        this.flushMultiQueue(panel);
+    }
+
+    flushMultiQueue(panel) {
+        const st = panel && panel.__sdpState;
+        if (!st || st.saving || !st.pendingMulti.length) return;
+        let next;
+        while ((next = st.pendingMulti.shift())) {
+            if (!next || (next.key !== "alias" && next.key !== "tags")) continue;
+            const items = this.parseAliases(st.attrs[next.key] || "");
+            if (items.includes(next.item)) continue;
+            items.push(next.item);
+            const role = next.key === "alias" ? "alias-input" : "tags-input";
+            st.focusSel = `[data-role="${role}"]`;
+            this.setAttrs(panel, { [next.key]: items.join(", ") }).then((ok) => {
+                if (!ok) {
+                    this.restoreMultiQueue(panel, next);
+                    return;
+                }
+                this.flushMultiQueue(panel);
+            });
+            return;
+        }
+    }
+
+    restoreMultiQueue(panel, failed) {
+        const st = panel && panel.__sdpState;
+        if (!st || !failed) return;
+        const remaining = [failed, ...st.pendingMulti];
+        st.pendingMulti = [];
+        ["alias", "tags"].forEach((key) => {
+            const draftKey = key === "alias" ? "aliasDraft" : "tagsDraft";
+            const draft = remaining.filter((entry) => entry.key === key).map((entry) => entry.item);
+            if (draft.length) st[draftKey] = [st[draftKey], ...draft].filter(Boolean).join(", ");
         });
+        st.focusSel = failed.key === "alias" ? '[data-role="alias-input"]' : '[data-role="tags-input"]';
+        this.renderPanel(panel);
     }
 
     removeMultiValue(panel, key, index) {
@@ -797,45 +802,17 @@ class DocPropertiesPlugin extends Plugin {
         if (!st || st.saving) return false;
         st.saving = true;
         const previous = Object.assign({}, st.attrs);
-        const tagAttrs = st.tagAttrs || {};
-        const editingTags = Object.prototype.hasOwnProperty.call(payload, "tags");
         Object.keys(payload).forEach((key) => {
             const value = payload[key];
             if (value === "" || value == null) delete st.attrs[key];
             else st.attrs[key] = String(value);
         });
-        if (editingTags && Object.prototype.hasOwnProperty.call(payload, "tags")) {
-            if (payload.tags) st.attrs.tags = String(payload.tags);
-            else delete st.attrs.tags;
-        }
         st.editing = null;
         st.adding = false;
         this.renderPanel(panel);
         try {
-            if (editingTags) {
-                const tagMap = {};
-                Object.values(tagAttrs).forEach((raw) => {
-                    try {
-                        const parsed = JSON.parse(raw);
-                        if (parsed && typeof parsed === "object") Object.assign(tagMap, parsed);
-                    } catch (err) {}
-                });
-                const nextMap = {};
-                this.tagsFromText(String(payload.tags || "")).forEach((tag) => { nextMap[tag] = tagMap[tag] || Date.now(); });
-                const keys = Object.keys(tagAttrs);
-                const carrier = keys[0] || "sy-tag-created";
-                const tagPayload = {};
-                keys.forEach((key) => { tagPayload[key] = ""; });
-                if (Object.keys(nextMap).length) tagPayload[carrier] = JSON.stringify(nextMap);
-                for (const key of Object.keys(tagPayload)) {
-                    const res = await fetchSyncPost("/api/attr/setBlockAttrs", { id: st.docId, attrs: { [key]: tagPayload[key] } });
-                    if (!res || res.code !== 0) throw new Error((res && res.msg) || this.t("saveFailed"));
-                }
-                st.tagAttrs = Object.keys(nextMap).length ? { [carrier]: JSON.stringify(nextMap) } : {};
-            } else {
-                const res = await fetchSyncPost("/api/attr/setBlockAttrs", { id: st.docId, attrs: payload });
-                if (!res || res.code !== 0) throw new Error((res && res.msg) || this.t("saveFailed"));
-            }
+            const res = await fetchSyncPost("/api/attr/setBlockAttrs", { id: st.docId, attrs: payload });
+            if (!res || res.code !== 0) throw new Error((res && res.msg) || this.t("saveFailed"));
             st.saving = false;
             if (st.aliasDraft || st.tagsDraft) {
                 st.focusSel = st.aliasDraft ? '[data-role="alias-input"]' : '[data-role="tags-input"]';
@@ -844,7 +821,6 @@ class DocPropertiesPlugin extends Plugin {
             return true;
         } catch (err) {
             st.saving = false;
-            st.tagAttrs = tagAttrs;
             if (panel.__sdpState === st) {
                 st.attrs = previous;
                 this.renderPanel(panel);
@@ -852,10 +828,6 @@ class DocPropertiesPlugin extends Plugin {
             showMessage(`${this.t("pluginName")}: ${(err && err.message) || this.t("saveFailed")}`, 6000, "error");
             return false;
         }
-    }
-
-    tagsFromText(value) {
-        return Array.from(new Set(String(value || "").split(",").map((tag) => tag.trim().replace(/^#/, "")).filter(Boolean)));
     }
 }
 
