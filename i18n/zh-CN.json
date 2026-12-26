@@ -13,7 +13,6 @@
   "emptyValue": "属性值不能为空",
   "updatedExisting": "已更新同名属性的值",
   "removeValue": "移除此值",
-  "addAlias": "输入别名后按 Enter 添加",
   "dragHandle": "拖动排序",
   "movedProperty": "已移动属性",
   "saveFailed": "保存属性失败",

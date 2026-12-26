@@ -35,7 +35,6 @@ const FALLBACK_TEXT = {
         emptyValue: "属性值不能为空",
         updatedExisting: "已更新同名属性的值",
         removeValue: "移除此值",
-        addAlias: "输入别名后按 Enter 添加",
         dragHandle: "拖动排序",
         movedProperty: "已移动属性",
         saveFailed: "保存属性失败",
@@ -62,7 +61,6 @@ const FALLBACK_TEXT = {
         emptyValue: "Value cannot be empty",
         updatedExisting: "Updated the value of the existing property",
         removeValue: "Remove this value",
-        addAlias: "Type an alias and press Enter to add",
         dragHandle: "Drag to reorder",
         movedProperty: "Moved property",
         saveFailed: "Failed to save property",
@@ -497,9 +495,8 @@ class DocPropertiesPlugin extends Plugin {
             const items = this.parseAliases(value);
             const chips = items.map((item, index) => `<span class="sdp-alias-chip">${esc(item)}${readonly ? "" : `<button class="sdp-alias-remove" type="button" data-action="remove-multi-value" data-index="${index}" data-key="${esc(key)}" title="${esc(this.t("removeValue"))}">×</button>`}</span>`).join("");
             const role = key === "alias" ? "alias-input" : "tags-input";
-            const placeholder = key === "alias" ? this.t("addAlias") : "";
             const draft = key === "alias" ? st.aliasDraft : st.tagsDraft;
-            valueCell = `<div class="sdp-alias-values">${chips}${readonly ? "" : `<input class="sdp-input sdp-input--alias" data-role="${role}" type="text" value="${esc(draft || "")}" placeholder="${esc(placeholder)}" spellcheck="false" autocomplete="off">`}</div>`;
+            valueCell = `<div class="sdp-alias-values">${chips}${readonly ? "" : `<input class="sdp-input sdp-input--alias" data-role="${role}" type="text" value="${esc(draft || "")}" placeholder="" spellcheck="false" autocomplete="off">`}</div>`;
         } else if (editKind === "value") {
             valueCell = `<input class="sdp-input" data-role="value-input" data-key="${esc(key)}" type="text" value="${esc(value)}" spellcheck="false" autocomplete="off">`;
         } else {
