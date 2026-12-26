@@ -532,10 +532,6 @@ class DocPropertiesPlugin extends Plugin {
                 <div class="sdp-suggest-list" id="${esc(listId)}" role="listbox" hidden></div>
             </div>
             <input class="sdp-input" data-role="add-value" type="text" placeholder="${esc(this.t("addValuePlaceholder"))}" spellcheck="false" autocomplete="off">
-            <span class="sdp-actions sdp-actions--visible">
-                <button class="sdp-icon-btn sdp-icon-btn--primary" type="button" data-action="add-commit" title="${esc(this.t("save"))}">${icon("iconCheck")}</button>
-                <button class="sdp-icon-btn" type="button" data-action="add-cancel" title="${esc(this.t("cancel"))}">${icon("iconClose")}</button>
-            </span>
         </div>`;
     }
 
@@ -651,14 +647,6 @@ class DocPropertiesPlugin extends Plugin {
                     ev.preventDefault();
                     this.startAdding(panel);
                     break;
-                case "add-commit":
-                    ev.preventDefault();
-                    this.commitAdd(panel);
-                    break;
-                case "add-cancel":
-                    ev.preventDefault();
-                    this.cancelAdding(panel);
-                    break;
                 default:
                     break;
             }
@@ -751,11 +739,20 @@ class DocPropertiesPlugin extends Plugin {
                 } else if (role === "add-key") {
                     ev.preventDefault();
                     const list = panel.querySelector(".sdp-suggest-list");
-                    if (list && !list.hidden) this.hideSuggestions(panel);
-                    else this.cancelAdding(panel);
+                    const keyInput = panel.querySelector('[data-role="add-key"]');
+                    const hasName = keyInput && String(keyInput.value || "").trim() !== "";
+                    if (!hasName) {
+                        if (list && !list.hidden) this.hideSuggestions(panel);
+                        else this.cancelAdding(panel);
+                    } else {
+                        this.hideSuggestions(panel);
+                        this.commitAdd(panel);
+                    }
                 } else if (role === "add-value") {
                     ev.preventDefault();
-                    this.cancelAdding(panel);
+                    const keyInput = panel.querySelector('[data-role="add-key"]');
+                    if (keyInput && String(keyInput.value || "").trim() !== "") this.commitAdd(panel);
+                    else this.cancelAdding(panel);
                 }
             }
         });
@@ -764,18 +761,27 @@ class DocPropertiesPlugin extends Plugin {
             const target = ev.target;
             if (!(target instanceof HTMLInputElement)) return;
             const role = target.getAttribute("data-role");
-            if (role === "add-key") {
-                this.hideSuggestions(panel);
+            if (role === "add-key" || role === "add-value") {
+                if (role === "add-key") this.hideSuggestions(panel);
                 const st = panel.__sdpState;
-                if (st && st.adding && String(target.value || "").trim() === "") {
-                    setTimeout(() => {
-                        if (panel.__sdpState !== st || !st.adding) return;
-                        if (String(target.value || "").trim() !== "") return;
-                        const active = document.activeElement;
-                        if (document.hasFocus() && active instanceof HTMLInputElement && active.getAttribute("data-role") === "add-key" && panel.contains(active)) return;
+                if (!st || !st.adding) return;
+                setTimeout(() => {
+                    if (panel.__sdpState !== st || !st.adding) return;
+                    const keyInput = panel.querySelector('[data-role="add-key"]');
+                    const valueInput = panel.querySelector('[data-role="add-value"]');
+                    if (!keyInput || !valueInput) return;
+                    const active = document.activeElement;
+                    const activeRole = active instanceof HTMLInputElement ? active.getAttribute("data-role") : "";
+                    const activeInside = active instanceof Node && panel.contains(active);
+                    const hasName = String(keyInput.value || "").trim() !== "";
+                    if (activeInside && activeRole === "add-key") return;
+                    if (hasName && activeInside && activeRole === "add-value") return;
+                    if (!hasName) {
                         this.cancelAdding(panel);
-                    }, 0);
-                }
+                        return;
+                    }
+                    this.commitAdd(panel);
+                }, 0);
                 return;
             }
             if (role !== "value-input" && role !== "key-input") return;

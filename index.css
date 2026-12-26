@@ -259,6 +259,10 @@
     grid-template-columns: 20px minmax(96px, 110px) minmax(0, 1fr) auto;
 }
 
+.sdp-row--add {
+    grid-template-columns: 20px minmax(96px, 110px) minmax(0, 1fr);
+}
+
 .sdp-actions {
     display: inline-flex;
     align-items: center;
@@ -268,8 +272,7 @@
 }
 
 .sdp-row:hover .sdp-actions,
-.sdp-row:focus-within .sdp-actions,
-.sdp-actions--visible {
+.sdp-row:focus-within .sdp-actions {
     opacity: 1;
 }
 
