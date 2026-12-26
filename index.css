@@ -165,6 +165,54 @@
     cursor: default;
 }
 
+.sdp-alias-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 2px 4px 2px 0;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--b3-theme-background-light, rgba(0, 0, 0, 0.08));
+    color: var(--b3-theme-on-background);
+    font-size: 13px;
+}
+
+.sdp-alias-values {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-width: 0;
+}
+
+.sdp-alias-remove {
+    padding: 0 2px;
+    border: 0;
+    background: transparent;
+    color: var(--b3-theme-on-surface);
+    cursor: pointer;
+    font: inherit;
+}
+
+.sdp-alias-remove:hover {
+    color: var(--b3-theme-error, #eb5757);
+}
+
+.sdp-input--alias {
+    display: inline-block;
+    width: min(220px, 100%);
+    min-width: 100px;
+    padding: 3px 6px;
+    border: 0;
+    background: transparent;
+    color: var(--b3-theme-on-background);
+    font: inherit;
+    outline: none;
+}
+
+.sdp-row--aliases {
+    grid-template-columns: 20px minmax(96px, 220px) minmax(0, 1fr) auto;
+}
+
 .sdp-actions {
     display: inline-flex;
     align-items: center;

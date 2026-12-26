@@ -12,6 +12,8 @@
   "nameExists": "A property with this name already exists",
   "emptyValue": "Value cannot be empty",
   "updatedExisting": "Updated the value of the existing property",
+  "removeValue": "Remove this value",
+  "addAlias": "Type an alias and press Enter to add",
   "saveFailed": "Failed to save property",
   "loadFailed": "Failed to load properties",
   "pluginName": "Doc Properties",

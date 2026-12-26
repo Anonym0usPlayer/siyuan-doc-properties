@@ -21,9 +21,9 @@
     "en": "Doc Properties"
   },
   "description": {
-    "default": "Show document custom properties as an Obsidian / Affine style panel below the title, with inline editing, adding, renaming and deleting.",
-    "zh-CN": "在文档标题下方以 Obsidian / Affine 风格展示自定义属性，支持内联编辑、新增、重命名与删除。",
-    "en": "Show document custom properties as an Obsidian / Affine style panel below the title, with inline editing, adding, renaming and deleting."
+    "default": "Show document properties as an Obsidian / Affine style panel below the title, with inline editing, adding and deleting.",
+    "zh-CN": "在文档标题下方以 Obsidian / Affine 风格展示文档属性，支持内联编辑、新增与删除。",
+    "en": "Show document properties as an Obsidian / Affine style panel below the title, with inline editing, adding and deleting."
   },
   "keywords": [
     "properties",
@@ -31,6 +31,7 @@
     "metadata",
     "属性",
     "文档属性",
-    "custom"
+    "custom",
+    "built-in"
   ]
 }

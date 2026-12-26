@@ -4,6 +4,8 @@ const { Plugin, fetchSyncPost, showMessage } = siyuan;
 const PREFIX = "custom-";
 const STORAGE_COLLAPSED = "siyuan-doc-properties:collapsed";
 const VALID_SUFFIX = /^[a-z][a-z0-9-]*$/;
+const BUILTIN_ATTRS = ["bookmark", "name", "alias", "memo"];
+const BUILTIN_LABELS = { bookmark: "bookmark", name: "name", alias: "aliases", memo: "remark" };
 
 const TYPE_ICONS = {
     text: "iconAlignLeft",
@@ -29,6 +31,8 @@ const FALLBACK_TEXT = {
         nameExists: "已存在同名属性",
         emptyValue: "属性值不能为空",
         updatedExisting: "已更新同名属性的值",
+        removeValue: "移除此值",
+        addAlias: "输入别名后按 Enter 添加",
         saveFailed: "保存属性失败",
         pluginName: "文档属性面板",
         type_text: "文本",
@@ -52,6 +56,8 @@ const FALLBACK_TEXT = {
         nameExists: "A property with this name already exists",
         emptyValue: "Value cannot be empty",
         updatedExisting: "Updated the value of the existing property",
+        removeValue: "Remove this value",
+        addAlias: "Type an alias and press Enter to add",
         saveFailed: "Failed to save property",
         pluginName: "Doc Properties",
         type_text: "Text",
@@ -207,6 +213,8 @@ class DocPropertiesPlugin extends Plugin {
             collapsed: this.readCollapsed(),
             editing: null,
             adding: false,
+            saving: false,
+            aliasDraft: "",
             focusSel: null,
             rev: 0,
             _titleEl: null,
@@ -269,7 +277,7 @@ class DocPropertiesPlugin extends Plugin {
         const attrs = {};
         const data = res.data || {};
         Object.keys(data).forEach((name) => {
-            if (name.startsWith(PREFIX)) attrs[name] = data[name];
+            if (name.startsWith(PREFIX) || BUILTIN_ATTRS.includes(name)) attrs[name] = data[name];
         });
         return attrs;
     }
@@ -277,7 +285,7 @@ class DocPropertiesPlugin extends Plugin {
     async refresh(panel) {
         const st = panel && panel.__sdpState;
         if (!st) return;
-        if (st.editing || st.adding) return;
+        if (st.editing || st.adding || st.saving) return;
         const rev = ++st.rev;
         try {
             const attrs = await this.fetchAttrs(st.docId);
@@ -309,7 +317,7 @@ class DocPropertiesPlugin extends Plugin {
             this._docTimers.delete(docId);
             this._panels.forEach((panel) => {
                 const st = panel.__sdpState;
-                if (st && st.docId === docId && !st.editing && !st.adding) this.refresh(panel);
+                if (st && st.docId === docId && !st.editing && !st.adding && !st.saving) this.refresh(panel);
             });
         }, 120);
         this._docTimers.set(docId, timer);
@@ -346,37 +354,43 @@ class DocPropertiesPlugin extends Plugin {
             const input = panel.querySelector(sel);
             if (input) {
                 input.focus();
-                if (input.select) input.select();
+                if (input.select && sel !== '[data-role="alias-input"]') input.select();
             }
         }
     }
 
     rowHtml(st, key, readonly) {
-        const label = key.slice(PREFIX.length);
+        const builtin = BUILTIN_ATTRS.includes(key);
+        const label = builtin ? BUILTIN_LABELS[key] : key.slice(PREFIX.length);
         const raw = st.attrs[key];
         const value = raw == null ? "" : String(raw);
-        const type = detectType(value);
+        const type = builtin ? "text" : detectType(value);
         const typeIcon = TYPE_ICONS[type] || TYPE_ICONS.text;
         const typeTitle = this.t("type_" + type);
         const editKind = st.editing && st.editing.key === key ? st.editing.kind : null;
 
         let keyCell;
-        if (editKind === "key") {
+        if (editKind === "key" && !builtin) {
             keyCell = `<input class="sdp-input sdp-input--key" data-role="key-input" data-key="${esc(key)}" type="text" value="${esc(label)}" spellcheck="false" autocomplete="off">`;
         } else {
-            const actionAttr = readonly ? "" : ` data-action="edit-key" data-key="${esc(key)}"`;
-            const title = readonly ? key : `${this.t("editKeyTitle")} (${key})`;
-            keyCell = `<span class="sdp-key${readonly ? " sdp-key--static" : ""}"${actionAttr} title="${esc(title)}">${esc(label)}</span>`;
+            const actionAttr = readonly || builtin ? "" : ` data-action="edit-key" data-key="${esc(key)}"`;
+            const title = readonly || builtin ? key : `${this.t("editKeyTitle")} (${key})`;
+            keyCell = `<span class="sdp-key${readonly || builtin ? " sdp-key--static" : ""}"${actionAttr} title="${esc(title)}">${esc(label)}</span>`;
         }
 
         let valueCell;
-        if (editKind === "value") {
+        if (key === "alias" && !editKind) {
+            const aliases = this.parseAliases(value);
+            const chips = aliases.map((alias, index) => `<span class="sdp-alias-chip">${esc(alias)}${readonly ? "" : `<button class="sdp-alias-remove" type="button" data-action="remove-alias" data-index="${index}" data-key="alias" title="${esc(this.t("removeValue"))}">×</button>`}</span>`).join("");
+            valueCell = `<div class="sdp-alias-values">${chips}${readonly ? "" : `<input class="sdp-input sdp-input--alias" data-role="alias-input" type="text" value="${esc(st.aliasDraft || "")}" placeholder="${esc(this.t("addAlias"))}" spellcheck="false" autocomplete="off">`}</div>`;
+        } else if (editKind === "value") {
             valueCell = `<input class="sdp-input" data-role="value-input" data-key="${esc(key)}" type="text" value="${esc(value)}" spellcheck="false" autocomplete="off">`;
         } else {
             const actionAttr = readonly ? "" : ` data-action="edit-value" data-key="${esc(key)}"`;
             const titleAttr = readonly ? "" : ` title="${esc(this.t("editValueTitle"))}"`;
             const cls = `sdp-value${type === "url" ? " sdp-value--link" : ""}${readonly ? " sdp-value--static" : ""}`;
-            valueCell = `<span class="${cls}"${actionAttr}${titleAttr}>${esc(value)}</span>`;
+            const display = key === "bookmark" ? this.bookmarkLabel(value) : value;
+            valueCell = `<span class="${cls}"${actionAttr}${titleAttr}>${esc(display)}</span>`;
         }
 
         let actionsCell;
@@ -388,7 +402,7 @@ class DocPropertiesPlugin extends Plugin {
             </span>`;
         }
 
-        return `<div class="sdp-row" data-key="${esc(key)}">
+        return `<div class="sdp-row${key === "alias" ? " sdp-row--aliases" : ""}" data-key="${esc(key)}">
             <span class="sdp-type" title="${esc(typeTitle)}">${icon(typeIcon)}</span>
             ${keyCell}
             ${valueCell}
@@ -399,7 +413,8 @@ class DocPropertiesPlugin extends Plugin {
     addRowHtml() {
         return `<div class="sdp-row sdp-row--add">
             <span class="sdp-type">${icon("iconAdd")}</span>
-            <input class="sdp-input sdp-input--key" data-role="add-key" type="text" placeholder="${esc(this.t("addNamePlaceholder"))}" spellcheck="false" autocomplete="off">
+            <input class="sdp-input sdp-input--key" data-role="add-key" type="text" list="sdp-builtin-attrs" placeholder="${esc(this.t("addNamePlaceholder"))}" spellcheck="false" autocomplete="off">
+            <datalist id="sdp-builtin-attrs">${["bookmark", "name", "aliases", "remark"].map((item) => `<option value="${item}"></option>`).join("")}</datalist>
             <input class="sdp-input" data-role="add-value" type="text" placeholder="${esc(this.t("addValuePlaceholder"))}" spellcheck="false" autocomplete="off">
             <span class="sdp-actions sdp-actions--visible">
                 <button class="sdp-icon-btn sdp-icon-btn--primary" type="button" data-action="add-commit" title="${esc(this.t("save"))}">${icon("iconCheck")}</button>
@@ -422,6 +437,10 @@ class DocPropertiesPlugin extends Plugin {
                     ev.preventDefault();
                     ev.stopPropagation();
                     this.deleteAttr(panel, key);
+                    break;
+                case "remove-alias":
+                    ev.preventDefault();
+                    this.removeAlias(panel, Number(target.getAttribute("data-index")));
                     break;
                 case "edit-key":
                     this.startEdit(panel, "key", key);
@@ -458,6 +477,18 @@ class DocPropertiesPlugin extends Plugin {
             const role = target.getAttribute("data-role");
             const st = panel.__sdpState;
             if (!st) return;
+            if (role === "alias-input") {
+                if (ev.key === "Enter") {
+                    ev.preventDefault();
+                    this.addAlias(panel, target);
+                } else if (ev.key === "Escape") {
+                    ev.preventDefault();
+                    if (st.saving) return;
+                    st.aliasDraft = "";
+                    target.value = "";
+                }
+                return;
+            }
             if (ev.key === "Enter") {
                 if (role === "value-input") {
                     ev.preventDefault();
@@ -570,6 +601,14 @@ class DocPropertiesPlugin extends Plugin {
         const value = String(input ? input.value : "").trim();
         const old = st.attrs[key] == null ? "" : String(st.attrs[key]);
         if (!value || value === old) {
+            if (key === "name" || key === "memo" || key === "bookmark") {
+                if (value !== old) this.setAttrs(panel, { [key]: "" });
+                else {
+                    st.editing = null;
+                    this.renderPanel(panel);
+                }
+                return;
+            }
             st.editing = null;
             this.renderPanel(panel);
             if (!value) showMessage(this.t("emptyValue"), 3000, "info");
@@ -578,6 +617,58 @@ class DocPropertiesPlugin extends Plugin {
         const payload = {};
         payload[key] = value;
         this.setAttrs(panel, payload);
+    }
+
+    parseAliases(value) {
+        return String(value || "").split(",").map((item) => item.trim()).filter(Boolean);
+    }
+
+    addAlias(panel, input) {
+        const st = panel && panel.__sdpState;
+        const alias = String(input && input.value || "").trim();
+        if (!st || !alias) return;
+        if (st.saving) {
+            st.aliasDraft = alias;
+            return;
+        }
+        const aliases = this.parseAliases(st.attrs.alias || "");
+        if (aliases.includes(alias)) {
+            st.aliasDraft = "";
+            input.value = "";
+            return;
+        }
+        aliases.push(alias);
+        st.aliasDraft = "";
+        st.focusSel = '[data-role="alias-input"]';
+        this.setAttrs(panel, { alias: aliases.join(", ") }).then((ok) => {
+            const current = panel && panel.__sdpState;
+            if (!current || !current.aliasDraft || !ok) return;
+            const pending = current.aliasDraft;
+            current.aliasDraft = "";
+            const aliasInput = panel.querySelector('[data-role="alias-input"]');
+            if (aliasInput) {
+                aliasInput.value = pending;
+                this.addAlias(panel, aliasInput);
+            }
+        });
+    }
+
+    removeAlias(panel, index) {
+        const st = panel && panel.__sdpState;
+        if (!st) return;
+        const aliases = this.parseAliases(st.attrs.alias || "");
+        if (!Number.isInteger(index) || index < 0 || index >= aliases.length) return;
+        aliases.splice(index, 1);
+        this.setAttrs(panel, { alias: aliases.join(", ") }).then((ok) => {
+            if (!ok || !st.aliasDraft) return;
+            const pending = st.aliasDraft;
+            st.aliasDraft = "";
+            const aliasInput = panel.querySelector('[data-role="alias-input"]');
+            if (aliasInput) {
+                aliasInput.value = pending;
+                this.addAlias(panel, aliasInput);
+            }
+        });
     }
 
     commitRename(panel, input) {
@@ -621,8 +712,30 @@ class DocPropertiesPlugin extends Plugin {
         const keyInput = panel.querySelector('[data-role="add-key"]');
         const valueInput = panel.querySelector('[data-role="add-value"]');
         if (!keyInput || !valueInput) return;
-        const suffix = normalizeSuffix(keyInput.value);
+        const name = String(keyInput.value || "").trim().toLowerCase();
         const value = String(valueInput.value || "").trim();
+        if (BUILTIN_ATTRS.includes(name) || Object.values(BUILTIN_LABELS).includes(name)) {
+            const key = Object.prototype.hasOwnProperty.call(BUILTIN_LABELS, name) ? name : Object.keys(BUILTIN_LABELS).find((item) => BUILTIN_LABELS[item] === name);
+            if (key === "alias") {
+                st.adding = false;
+                this.renderPanel(panel);
+                const input = panel.querySelector('[data-role="alias-input"]');
+                if (input) {
+                    if (value) input.value = value;
+                    input.focus();
+                    if (value) this.addAlias(panel, input);
+                }
+                return;
+            }
+            if (!value) {
+                valueInput.focus();
+                showMessage(this.t("emptyValue"), 3000, "info");
+                return;
+            }
+            this.setAttrs(panel, { [key]: value });
+            return;
+        }
+        const suffix = normalizeSuffix(name);
         if (!suffix || !VALID_SUFFIX.test(suffix)) {
             showMessage(this.t("invalidName"), 4000, "error");
             keyInput.focus();
@@ -653,7 +766,8 @@ class DocPropertiesPlugin extends Plugin {
 
     async setAttrs(panel, payload) {
         const st = panel && panel.__sdpState;
-        if (!st) return false;
+        if (!st || st.saving) return false;
+        st.saving = true;
         const previous = Object.assign({}, st.attrs);
         Object.keys(payload).forEach((key) => {
             const value = payload[key];
@@ -668,8 +782,14 @@ class DocPropertiesPlugin extends Plugin {
             if (!res || res.code !== 0) {
                 throw new Error((res && res.msg) || this.t("saveFailed"));
             }
+            st.saving = false;
+            if (st.aliasDraft) {
+                st.focusSel = '[data-role="alias-input"]';
+                this.renderPanel(panel);
+            }
             return true;
         } catch (err) {
+            st.saving = false;
             if (panel.__sdpState === st) {
                 st.attrs = previous;
                 this.renderPanel(panel);
