@@ -440,10 +440,19 @@ class DocPropertiesPlugin extends Plugin {
         </div>`;
     }
 
-    suggestionMatches(query) {
+    suggestionMatches(query, attrs) {
+        const used = new Set();
+        Object.keys(attrs || {}).forEach((key) => {
+            if (Object.prototype.hasOwnProperty.call(BUILTIN_LABELS, key)) {
+                used.add(BUILTIN_LABELS[key]);
+            } else if (key.startsWith(PREFIX)) {
+                used.add(key.slice(PREFIX.length));
+            }
+        });
+        const available = BUILTIN_SUGGESTIONS.filter((item) => !used.has(item));
         const q = String(query || "").trim().toLowerCase();
-        if (!q) return BUILTIN_SUGGESTIONS;
-        return BUILTIN_SUGGESTIONS.filter((item) => item.includes(q));
+        if (!q) return available;
+        return available.filter((item) => item.includes(q));
     }
 
     showSuggestions(panel) {
@@ -451,7 +460,7 @@ class DocPropertiesPlugin extends Plugin {
         const input = panel && panel.querySelector('[data-role="add-key"]');
         const list = panel && panel.querySelector(".sdp-suggest-list");
         if (!st || !input || !list) return;
-        const matches = this.suggestionMatches(input.value);
+        const matches = this.suggestionMatches(input.value, st.attrs);
         st.suggestIndex = -1;
         if (!matches.length) {
             this.hideSuggestions(panel);
