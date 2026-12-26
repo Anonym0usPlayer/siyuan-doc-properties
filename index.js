@@ -4,8 +4,8 @@ const { Plugin, fetchSyncPost, showMessage } = siyuan;
 const PREFIX = "custom-";
 const STORAGE_COLLAPSED = "siyuan-doc-properties:collapsed";
 const VALID_SUFFIX = /^[a-z][a-z0-9-]*$/;
-const BUILTIN_ATTRS = ["bookmark", "name", "alias", "memo"];
-const BUILTIN_LABELS = { bookmark: "bookmark", name: "name", alias: "aliases", memo: "remark" };
+const BUILTIN_ATTRS = ["bookmark", "name", "alias", "memo", "tags"];
+const BUILTIN_LABELS = { bookmark: "bookmark", name: "name", alias: "aliases", memo: "remark", tags: "tags" };
 
 const TYPE_ICONS = {
     text: "iconAlignLeft",
@@ -33,6 +33,7 @@ const FALLBACK_TEXT = {
         updatedExisting: "已更新同名属性的值",
         removeValue: "移除此值",
         addAlias: "输入别名后按 Enter 添加",
+        addTag: "输入标签后按 Enter 添加",
         saveFailed: "保存属性失败",
         pluginName: "文档属性面板",
         type_text: "文本",
@@ -58,6 +59,7 @@ const FALLBACK_TEXT = {
         updatedExisting: "Updated the value of the existing property",
         removeValue: "Remove this value",
         addAlias: "Type an alias and press Enter to add",
+        addTag: "Type a tag and press Enter to add",
         saveFailed: "Failed to save property",
         pluginName: "Doc Properties",
         type_text: "Text",
@@ -215,6 +217,7 @@ class DocPropertiesPlugin extends Plugin {
             adding: false,
             saving: false,
             aliasDraft: "",
+            tagsDraft: "",
             focusSel: null,
             rev: 0,
             _titleEl: null,
@@ -277,9 +280,28 @@ class DocPropertiesPlugin extends Plugin {
         const attrs = {};
         const data = res.data || {};
         Object.keys(data).forEach((name) => {
-            if (name.startsWith(PREFIX) || BUILTIN_ATTRS.includes(name)) attrs[name] = data[name];
+            if (name.startsWith(PREFIX) || BUILTIN_ATTRS.includes(name) || name.startsWith("sy-tag-")) attrs[name] = data[name];
         });
+        const tagAttrs = {};
+        Object.keys(data).filter((name) => name.startsWith("sy-tag-")).forEach((name) => { tagAttrs[name] = data[name]; });
+        Object.keys(attrs).filter((name) => name.startsWith("sy-tag-")).forEach((name) => delete attrs[name]);
+        if (Object.keys(tagAttrs).length) {
+            attrs.tags = this.tagsFromAttrs(tagAttrs);
+        }
+        Object.defineProperty(attrs, "_tagAttrs", { value: tagAttrs, enumerable: false });
         return attrs;
+    }
+
+    tagsFromAttrs(data) {
+        const values = Object.keys(data).flatMap((name) => {
+            try {
+                const parsed = JSON.parse(data[name]);
+                return parsed && typeof parsed === "object" ? Object.keys(parsed) : [];
+            } catch (err) {
+                return [];
+            }
+        });
+        return Array.from(new Set(values)).join(", ");
     }
 
     async refresh(panel) {
@@ -291,6 +313,8 @@ class DocPropertiesPlugin extends Plugin {
             const attrs = await this.fetchAttrs(st.docId);
             if (panel.__sdpState !== st || st.rev !== rev) return;
             st.attrs = attrs;
+            st.tagAttrs = attrs._tagAttrs || {};
+            delete st.attrs._tagAttrs;
             st.loaded = true;
             if (st.editing || st.adding) return;
             this.renderPanel(panel);
@@ -317,7 +341,7 @@ class DocPropertiesPlugin extends Plugin {
             this._docTimers.delete(docId);
             this._panels.forEach((panel) => {
                 const st = panel.__sdpState;
-                if (st && st.docId === docId && !st.editing && !st.adding && !st.saving) this.refresh(panel);
+                if (st && st.docId === docId && !st.editing && !st.adding) this.refresh(panel);
             });
         }, 120);
         this._docTimers.set(docId, timer);
@@ -379,10 +403,13 @@ class DocPropertiesPlugin extends Plugin {
         }
 
         let valueCell;
-        if (key === "alias" && !editKind) {
-            const aliases = this.parseAliases(value);
-            const chips = aliases.map((alias, index) => `<span class="sdp-alias-chip">${esc(alias)}${readonly ? "" : `<button class="sdp-alias-remove" type="button" data-action="remove-alias" data-index="${index}" data-key="alias" title="${esc(this.t("removeValue"))}">×</button>`}</span>`).join("");
-            valueCell = `<div class="sdp-alias-values">${chips}${readonly ? "" : `<input class="sdp-input sdp-input--alias" data-role="alias-input" type="text" value="${esc(st.aliasDraft || "")}" placeholder="${esc(this.t("addAlias"))}" spellcheck="false" autocomplete="off">`}</div>`;
+        if ((key === "alias" || key === "tags") && !editKind) {
+            const items = this.parseAliases(value);
+            const chips = items.map((item, index) => `<span class="sdp-alias-chip">${esc(item)}${readonly ? "" : `<button class="sdp-alias-remove" type="button" data-action="remove-multi-value" data-index="${index}" data-key="${esc(key)}" title="${esc(this.t("removeValue"))}">×</button>`}</span>`).join("");
+            const role = key === "alias" ? "alias-input" : "tags-input";
+            const placeholder = key === "alias" ? this.t("addAlias") : this.t("addTag");
+            const draft = key === "alias" ? st.aliasDraft : st.tagsDraft;
+            valueCell = `<div class="sdp-alias-values">${chips}${readonly ? "" : `<input class="sdp-input sdp-input--alias" data-role="${role}" type="text" value="${esc(draft || "")}" placeholder="${esc(placeholder)}" spellcheck="false" autocomplete="off">`}</div>`;
         } else if (editKind === "value") {
             valueCell = `<input class="sdp-input" data-role="value-input" data-key="${esc(key)}" type="text" value="${esc(value)}" spellcheck="false" autocomplete="off">`;
         } else {
@@ -402,7 +429,7 @@ class DocPropertiesPlugin extends Plugin {
             </span>`;
         }
 
-        return `<div class="sdp-row${key === "alias" ? " sdp-row--aliases" : ""}" data-key="${esc(key)}">
+        return `<div class="sdp-row${key === "alias" || key === "tags" ? " sdp-row--aliases" : ""}" data-key="${esc(key)}">
             <span class="sdp-type" title="${esc(typeTitle)}">${icon(typeIcon)}</span>
             ${keyCell}
             ${valueCell}
@@ -414,7 +441,7 @@ class DocPropertiesPlugin extends Plugin {
         return `<div class="sdp-row sdp-row--add">
             <span class="sdp-type">${icon("iconAdd")}</span>
             <input class="sdp-input sdp-input--key" data-role="add-key" type="text" list="sdp-builtin-attrs" placeholder="${esc(this.t("addNamePlaceholder"))}" spellcheck="false" autocomplete="off">
-            <datalist id="sdp-builtin-attrs">${["bookmark", "name", "aliases", "remark"].map((item) => `<option value="${item}"></option>`).join("")}</datalist>
+            <datalist id="sdp-builtin-attrs">${["bookmark", "name", "aliases", "remark", "tags"].map((item) => `<option value="${item}"></option>`).join("")}</datalist>
             <input class="sdp-input" data-role="add-value" type="text" placeholder="${esc(this.t("addValuePlaceholder"))}" spellcheck="false" autocomplete="off">
             <span class="sdp-actions sdp-actions--visible">
                 <button class="sdp-icon-btn sdp-icon-btn--primary" type="button" data-action="add-commit" title="${esc(this.t("save"))}">${icon("iconCheck")}</button>
@@ -438,9 +465,9 @@ class DocPropertiesPlugin extends Plugin {
                     ev.stopPropagation();
                     this.deleteAttr(panel, key);
                     break;
-                case "remove-alias":
+                case "remove-multi-value":
                     ev.preventDefault();
-                    this.removeAlias(panel, Number(target.getAttribute("data-index")));
+                    this.removeMultiValue(panel, key, Number(target.getAttribute("data-index")));
                     break;
                 case "edit-key":
                     this.startEdit(panel, "key", key);
@@ -477,14 +504,15 @@ class DocPropertiesPlugin extends Plugin {
             const role = target.getAttribute("data-role");
             const st = panel.__sdpState;
             if (!st) return;
-            if (role === "alias-input") {
+            if (role === "alias-input" || role === "tags-input") {
                 if (ev.key === "Enter") {
                     ev.preventDefault();
-                    this.addAlias(panel, target);
+                    this.addMultiValue(panel, role === "alias-input" ? "alias" : "tags", target);
                 } else if (ev.key === "Escape") {
                     ev.preventDefault();
                     if (st.saving) return;
-                    st.aliasDraft = "";
+                    if (role === "alias-input") st.aliasDraft = "";
+                    else st.tagsDraft = "";
                     target.value = "";
                 }
                 return;
@@ -623,52 +651,51 @@ class DocPropertiesPlugin extends Plugin {
         return String(value || "").split(",").map((item) => item.trim()).filter(Boolean);
     }
 
-    addAlias(panel, input) {
+    addMultiValue(panel, key, input) {
         const st = panel && panel.__sdpState;
-        const alias = String(input && input.value || "").trim();
-        if (!st || !alias) return;
+        const item = String(input && input.value || "").trim();
+        if (!st || !item) return;
+        const draftKey = key === "alias" ? "aliasDraft" : "tagsDraft";
         if (st.saving) {
-            st.aliasDraft = alias;
-            return;
-        }
-        const aliases = this.parseAliases(st.attrs.alias || "");
-        if (aliases.includes(alias)) {
-            st.aliasDraft = "";
+            st[draftKey] = item;
             input.value = "";
             return;
         }
-        aliases.push(alias);
-        st.aliasDraft = "";
-        st.focusSel = '[data-role="alias-input"]';
-        this.setAttrs(panel, { alias: aliases.join(", ") }).then((ok) => {
-            const current = panel && panel.__sdpState;
-            if (!current || !current.aliasDraft || !ok) return;
-            const pending = current.aliasDraft;
-            current.aliasDraft = "";
-            const aliasInput = panel.querySelector('[data-role="alias-input"]');
+        const items = this.parseAliases(st.attrs[key] || "");
+        if (items.includes(item)) {
+            st[draftKey] = "";
+            input.value = "";
+            return;
+        }
+        items.push(item);
+        st[draftKey] = "";
+        const role = key === "alias" ? "alias-input" : "tags-input";
+        st.focusSel = `[data-role="${role}"]`;
+        this.setAttrs(panel, { [key]: items.join(", ") }).then((ok) => {
+            if (!st[draftKey]) return;
+            const pending = st[draftKey];
+            st[draftKey] = "";
+            if (!ok) {
+                st[draftKey] = pending;
+                st.focusSel = `[data-role="${role}"]`;
+                this.renderPanel(panel);
+                return;
+            }
+            const aliasInput = panel.querySelector(`[data-role="${role}"]`);
             if (aliasInput) {
                 aliasInput.value = pending;
-                this.addAlias(panel, aliasInput);
+                this.addMultiValue(panel, key, aliasInput);
             }
         });
     }
 
-    removeAlias(panel, index) {
+    removeMultiValue(panel, key, index) {
         const st = panel && panel.__sdpState;
         if (!st) return;
-        const aliases = this.parseAliases(st.attrs.alias || "");
-        if (!Number.isInteger(index) || index < 0 || index >= aliases.length) return;
-        aliases.splice(index, 1);
-        this.setAttrs(panel, { alias: aliases.join(", ") }).then((ok) => {
-            if (!ok || !st.aliasDraft) return;
-            const pending = st.aliasDraft;
-            st.aliasDraft = "";
-            const aliasInput = panel.querySelector('[data-role="alias-input"]');
-            if (aliasInput) {
-                aliasInput.value = pending;
-                this.addAlias(panel, aliasInput);
-            }
-        });
+        const items = this.parseAliases(st.attrs[key] || "");
+        if (!Number.isInteger(index) || index < 0 || index >= items.length) return;
+        items.splice(index, 1);
+        this.setAttrs(panel, { [key]: items.join(", ") });
     }
 
     commitRename(panel, input) {
@@ -716,14 +743,15 @@ class DocPropertiesPlugin extends Plugin {
         const value = String(valueInput.value || "").trim();
         if (BUILTIN_ATTRS.includes(name) || Object.values(BUILTIN_LABELS).includes(name)) {
             const key = Object.prototype.hasOwnProperty.call(BUILTIN_LABELS, name) ? name : Object.keys(BUILTIN_LABELS).find((item) => BUILTIN_LABELS[item] === name);
-            if (key === "alias") {
+            if (key === "alias" || key === "tags") {
                 st.adding = false;
                 this.renderPanel(panel);
-                const input = panel.querySelector('[data-role="alias-input"]');
+                const role = key === "alias" ? "alias-input" : "tags-input";
+                const input = panel.querySelector(`[data-role="${role}"]`);
                 if (input) {
                     if (value) input.value = value;
                     input.focus();
-                    if (value) this.addAlias(panel, input);
+                    if (value) this.addMultiValue(panel, key, input);
                 }
                 return;
             }
@@ -769,27 +797,54 @@ class DocPropertiesPlugin extends Plugin {
         if (!st || st.saving) return false;
         st.saving = true;
         const previous = Object.assign({}, st.attrs);
+        const tagAttrs = st.tagAttrs || {};
+        const editingTags = Object.prototype.hasOwnProperty.call(payload, "tags");
         Object.keys(payload).forEach((key) => {
             const value = payload[key];
             if (value === "" || value == null) delete st.attrs[key];
             else st.attrs[key] = String(value);
         });
+        if (editingTags && Object.prototype.hasOwnProperty.call(payload, "tags")) {
+            if (payload.tags) st.attrs.tags = String(payload.tags);
+            else delete st.attrs.tags;
+        }
         st.editing = null;
         st.adding = false;
         this.renderPanel(panel);
         try {
-            const res = await fetchSyncPost("/api/attr/setBlockAttrs", { id: st.docId, attrs: payload });
-            if (!res || res.code !== 0) {
-                throw new Error((res && res.msg) || this.t("saveFailed"));
+            if (editingTags) {
+                const tagMap = {};
+                Object.values(tagAttrs).forEach((raw) => {
+                    try {
+                        const parsed = JSON.parse(raw);
+                        if (parsed && typeof parsed === "object") Object.assign(tagMap, parsed);
+                    } catch (err) {}
+                });
+                const nextMap = {};
+                this.tagsFromText(String(payload.tags || "")).forEach((tag) => { nextMap[tag] = tagMap[tag] || Date.now(); });
+                const keys = Object.keys(tagAttrs);
+                const carrier = keys[0] || "sy-tag-created";
+                const tagPayload = {};
+                keys.forEach((key) => { tagPayload[key] = ""; });
+                if (Object.keys(nextMap).length) tagPayload[carrier] = JSON.stringify(nextMap);
+                for (const key of Object.keys(tagPayload)) {
+                    const res = await fetchSyncPost("/api/attr/setBlockAttrs", { id: st.docId, attrs: { [key]: tagPayload[key] } });
+                    if (!res || res.code !== 0) throw new Error((res && res.msg) || this.t("saveFailed"));
+                }
+                st.tagAttrs = Object.keys(nextMap).length ? { [carrier]: JSON.stringify(nextMap) } : {};
+            } else {
+                const res = await fetchSyncPost("/api/attr/setBlockAttrs", { id: st.docId, attrs: payload });
+                if (!res || res.code !== 0) throw new Error((res && res.msg) || this.t("saveFailed"));
             }
             st.saving = false;
-            if (st.aliasDraft) {
-                st.focusSel = '[data-role="alias-input"]';
+            if (st.aliasDraft || st.tagsDraft) {
+                st.focusSel = st.aliasDraft ? '[data-role="alias-input"]' : '[data-role="tags-input"]';
                 this.renderPanel(panel);
             }
             return true;
         } catch (err) {
             st.saving = false;
+            st.tagAttrs = tagAttrs;
             if (panel.__sdpState === st) {
                 st.attrs = previous;
                 this.renderPanel(panel);
@@ -797,6 +852,10 @@ class DocPropertiesPlugin extends Plugin {
             showMessage(`${this.t("pluginName")}: ${(err && err.message) || this.t("saveFailed")}`, 6000, "error");
             return false;
         }
+    }
+
+    tagsFromText(value) {
+        return Array.from(new Set(String(value || "").split(",").map((tag) => tag.trim().replace(/^#/, "")).filter(Boolean)));
     }
 }
 
