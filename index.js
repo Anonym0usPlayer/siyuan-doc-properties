@@ -6,6 +6,7 @@ const STORAGE_COLLAPSED = "siyuan-doc-properties:collapsed";
 const VALID_SUFFIX = /^[a-z][a-z0-9-]*$/;
 const BUILTIN_ATTRS = ["bookmark", "name", "alias", "memo", "tags"];
 const BUILTIN_LABELS = { bookmark: "bookmark", name: "name", alias: "aliases", memo: "remark", tags: "tags" };
+const BUILTIN_SUGGESTIONS = Object.values(BUILTIN_LABELS);
 
 const TYPE_ICONS = {
     text: "iconAlignLeft",
@@ -344,7 +345,7 @@ class DocPropertiesPlugin extends Plugin {
         let bodyHtml = "";
         if (!collapsed) {
             const rows = keys.map((key) => this.rowHtml(st, key, readonly)).join("");
-            const addRow = st.adding && !readonly ? this.addRowHtml() : "";
+            const addRow = st.adding && !readonly ? this.addRowHtml(st) : "";
             const addBtn = readonly ? "" : `
                 <button class="sdp-add" type="button" data-action="add">
                     ${icon("iconAdd")}<span>${esc(this.t("addProperty"))}</span>
@@ -423,11 +424,14 @@ class DocPropertiesPlugin extends Plugin {
         </div>`;
     }
 
-    addRowHtml() {
+    addRowHtml(st) {
+        const listId = `sdp-suggest-list-${st.docId}`;
         return `<div class="sdp-row sdp-row--add">
             <span class="sdp-type">${icon("iconAdd")}</span>
-            <input class="sdp-input sdp-input--key" data-role="add-key" type="text" list="sdp-builtin-attrs" placeholder="${esc(this.t("addNamePlaceholder"))}" spellcheck="false" autocomplete="off">
-            <datalist id="sdp-builtin-attrs">${["bookmark", "name", "aliases", "remark", "tags"].map((item) => `<option value="${item}"></option>`).join("")}</datalist>
+            <div class="sdp-suggest">
+                <input class="sdp-input sdp-input--key" data-role="add-key" type="text" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="${esc(listId)}" aria-label="${esc(this.t("addNamePlaceholder"))}" placeholder="${esc(this.t("addNamePlaceholder"))}" spellcheck="false" autocomplete="off">
+                <div class="sdp-suggest-list" id="${esc(listId)}" role="listbox" hidden></div>
+            </div>
             <input class="sdp-input" data-role="add-value" type="text" placeholder="${esc(this.t("addValuePlaceholder"))}" spellcheck="false" autocomplete="off">
             <span class="sdp-actions sdp-actions--visible">
                 <button class="sdp-icon-btn sdp-icon-btn--primary" type="button" data-action="add-commit" title="${esc(this.t("save"))}">${icon("iconCheck")}</button>
@@ -436,8 +440,82 @@ class DocPropertiesPlugin extends Plugin {
         </div>`;
     }
 
+    suggestionMatches(query) {
+        const q = String(query || "").trim().toLowerCase();
+        if (!q) return BUILTIN_SUGGESTIONS;
+        return BUILTIN_SUGGESTIONS.filter((item) => item.includes(q));
+    }
+
+    showSuggestions(panel) {
+        const st = panel && panel.__sdpState;
+        const input = panel && panel.querySelector('[data-role="add-key"]');
+        const list = panel && panel.querySelector(".sdp-suggest-list");
+        if (!st || !input || !list) return;
+        const matches = this.suggestionMatches(input.value);
+        st.suggestIndex = -1;
+        if (!matches.length) {
+            this.hideSuggestions(panel);
+            return;
+        }
+        list.innerHTML = matches.map((item, index) => `<div class="sdp-suggest-item" role="option" id="${esc(list.id)}-${index}" data-suggest-index="${index}" data-suggest-value="${item}" aria-selected="false">${item}</div>`).join("");
+        list.hidden = false;
+        input.setAttribute("aria-expanded", "true");
+        input.removeAttribute("aria-activedescendant");
+    }
+
+    hideSuggestions(panel) {
+        const st = panel && panel.__sdpState;
+        const input = panel && panel.querySelector('[data-role="add-key"]');
+        const list = panel && panel.querySelector(".sdp-suggest-list");
+        if (st) st.suggestIndex = -1;
+        if (list) list.hidden = true;
+        if (input) {
+            input.setAttribute("aria-expanded", "false");
+            input.removeAttribute("aria-activedescendant");
+        }
+    }
+
+    moveSuggestion(panel, step) {
+        const st = panel && panel.__sdpState;
+        const input = panel && panel.querySelector('[data-role="add-key"]');
+        const list = panel && panel.querySelector(".sdp-suggest-list");
+        if (!st || !input || !list || list.hidden) return;
+        const items = Array.from(list.querySelectorAll(".sdp-suggest-item"));
+        if (!items.length) return;
+        let index = typeof st.suggestIndex === "number" ? st.suggestIndex : -1;
+        if (step > 0) index = index < items.length - 1 ? index + 1 : 0;
+        else index = index > 0 ? index - 1 : items.length - 1;
+        st.suggestIndex = index;
+        items.forEach((item, i) => {
+            const active = i === index;
+            item.classList.toggle("is-active", active);
+            item.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        input.setAttribute("aria-activedescendant", items[index].id);
+    }
+
+    applySuggestion(panel, value) {
+        const keyInput = panel.querySelector('[data-role="add-key"]');
+        if (!keyInput || !value) return;
+        keyInput.value = value;
+        this.hideSuggestions(panel);
+        const valueInput = panel.querySelector('[data-role="add-value"]');
+        if (valueInput && String(valueInput.value || "").trim() === "") valueInput.focus();
+    }
+
     bindPanel(panel) {
         panel.addEventListener("click", (ev) => {
+            const suggestion = ev.target instanceof Element ? ev.target.closest(".sdp-suggest-item") : null;
+            if (suggestion && panel.contains(suggestion)) {
+                ev.preventDefault();
+                this.applySuggestion(panel, suggestion.getAttribute("data-suggest-value") || "");
+                return;
+            }
+            if (ev.target instanceof HTMLInputElement && ev.target.getAttribute("data-role") === "add-key") {
+                const list = panel.querySelector(".sdp-suggest-list");
+                if (list && list.hidden) this.showSuggestions(panel);
+                return;
+            }
             const target = ev.target instanceof Element ? ev.target.closest("[data-action]") : null;
             if (!target || !panel.contains(target)) return;
             const action = target.getAttribute("data-action");
@@ -484,7 +562,8 @@ class DocPropertiesPlugin extends Plugin {
             const role = target.getAttribute("data-role");
             const st = panel.__sdpState;
             if (!st) return;
-            if (role === "alias-input") st.aliasDraft = target.value;
+            if (role === "add-key") this.showSuggestions(panel);
+            else if (role === "alias-input") st.aliasDraft = target.value;
             else if (role === "tags-input") st.tagsDraft = target.value;
         });
 
@@ -500,6 +579,13 @@ class DocPropertiesPlugin extends Plugin {
             const role = target.getAttribute("data-role");
             const st = panel.__sdpState;
             if (!st) return;
+            if (role === "add-key" && (ev.key === "ArrowDown" || ev.key === "ArrowUp")) {
+                ev.preventDefault();
+                const list = panel.querySelector(".sdp-suggest-list");
+                if (!list || list.hidden) this.showSuggestions(panel);
+                this.moveSuggestion(panel, ev.key === "ArrowDown" ? 1 : -1);
+                return;
+            }
             if (role === "alias-input" || role === "tags-input") {
                 if (ev.key === "Enter") {
                     ev.preventDefault();
@@ -522,6 +608,11 @@ class DocPropertiesPlugin extends Plugin {
                     this.commitRename(panel, target);
                 } else if (role === "add-key") {
                     ev.preventDefault();
+                    const active = panel.querySelector(".sdp-suggest-item.is-active");
+                    if (active) {
+                        this.applySuggestion(panel, active.getAttribute("data-suggest-value") || "");
+                        return;
+                    }
                     const valueInput = panel.querySelector('[data-role="add-value"]');
                     if (valueInput && String(valueInput.value || "").trim() === "") {
                         valueInput.focus();
@@ -537,7 +628,12 @@ class DocPropertiesPlugin extends Plugin {
                     ev.preventDefault();
                     st.editing = null;
                     this.renderPanel(panel);
-                } else if (role === "add-key" || role === "add-value") {
+                } else if (role === "add-key") {
+                    ev.preventDefault();
+                    const list = panel.querySelector(".sdp-suggest-list");
+                    if (list && !list.hidden) this.hideSuggestions(panel);
+                    else this.cancelAdding(panel);
+                } else if (role === "add-value") {
                     ev.preventDefault();
                     this.cancelAdding(panel);
                 }
@@ -548,6 +644,10 @@ class DocPropertiesPlugin extends Plugin {
             const target = ev.target;
             if (!(target instanceof HTMLInputElement)) return;
             const role = target.getAttribute("data-role");
+            if (role === "add-key") {
+                this.hideSuggestions(panel);
+                return;
+            }
             if (role !== "value-input" && role !== "key-input") return;
             const st = panel.__sdpState;
             if (!st || !st.editing) return;
@@ -562,6 +662,18 @@ class DocPropertiesPlugin extends Plugin {
                 if (kind === "value") this.commitValueEdit(panel, target);
                 else this.commitRename(panel, target);
             }, 0);
+        });
+
+        panel.addEventListener("focusin", (ev) => {
+            const target = ev.target;
+            if (target instanceof HTMLInputElement && target.getAttribute("data-role") === "add-key") {
+                this.showSuggestions(panel);
+            }
+        });
+
+        panel.addEventListener("mousedown", (ev) => {
+            const item = ev.target instanceof Element ? ev.target.closest(".sdp-suggest-item") : null;
+            if (item && panel.contains(item)) ev.preventDefault();
         });
     }
 
