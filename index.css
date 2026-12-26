@@ -84,7 +84,7 @@
 
 .sdp-row {
     display: grid;
-    grid-template-columns: 20px minmax(96px, 220px) minmax(0, 1fr) auto;
+    grid-template-columns: 20px minmax(96px, 110px) minmax(0, 1fr) auto;
     align-items: center;
     column-gap: 6px;
     min-height: 32px;
@@ -256,7 +256,7 @@
 }
 
 .sdp-row--aliases {
-    grid-template-columns: 20px minmax(96px, 220px) minmax(0, 1fr) auto;
+    grid-template-columns: 20px minmax(96px, 110px) minmax(0, 1fr) auto;
 }
 
 .sdp-actions {
