@@ -76,6 +76,7 @@
 }
 
 .sdp-list {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 1px;
@@ -102,6 +103,63 @@
     justify-content: center;
     color: var(--b3-theme-on-surface);
     opacity: 0.75;
+}
+
+.sdp-drag-handle {
+    box-sizing: border-box;
+    width: 20px;
+    height: 24px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.sdp-drag-handle:hover {
+    background-color: var(--b3-theme-background-light, rgba(0, 0, 0, 0.06));
+    color: var(--b3-theme-on-background);
+    opacity: 1;
+}
+
+.sdp-drag-handle:focus-visible {
+    outline: 2px solid var(--b3-theme-primary);
+    outline-offset: -2px;
+    opacity: 1;
+}
+
+.sdp-drag-handle:active {
+    cursor: grabbing;
+}
+
+.sdp-row.sdp-row--dragging {
+    opacity: 0.55;
+}
+
+.sdp-list--sorting {
+    cursor: grabbing;
+    user-select: none;
+}
+
+.sdp-drop-marker {
+    position: absolute;
+    z-index: 5;
+    left: 4px;
+    right: 4px;
+    height: 2px;
+    margin-top: -1px;
+    border-radius: 2px;
+    background-color: var(--b3-theme-primary);
+    pointer-events: none;
+}
+
+.sdp-drop-marker[hidden] {
+    display: none;
 }
 
 .sdp-key {
@@ -393,4 +451,17 @@
 .sdp-row--add .sdp-type {
     color: var(--b3-theme-primary);
     opacity: 1;
+}
+
+.sdp-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
 }

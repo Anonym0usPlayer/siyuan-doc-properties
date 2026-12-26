@@ -3,6 +3,8 @@ const { Plugin, fetchSyncPost, showMessage } = siyuan;
 
 const PREFIX = "custom-";
 const STORAGE_COLLAPSED = "siyuan-doc-properties:collapsed";
+const STORAGE_ORDER_CACHE = "siyuan-doc-properties:order";
+const STORAGE_ORDER = "property-order.json";
 const VALID_SUFFIX = /^[a-z][a-z0-9-]*$/;
 const BUILTIN_ATTRS = ["bookmark", "name", "alias", "memo", "tags"];
 const BUILTIN_LABELS = { bookmark: "bookmark", name: "name", alias: "aliases", memo: "remark", tags: "tags" };
@@ -35,6 +37,8 @@ const FALLBACK_TEXT = {
         removeValue: "移除此值",
         addAlias: "输入别名后按 Enter 添加",
         addTag: "输入标签后按 Enter 添加",
+        dragHandle: "拖动排序",
+        movedProperty: "已移动属性",
         saveFailed: "保存属性失败",
         pluginName: "文档属性面板",
         type_text: "文本",
@@ -61,6 +65,8 @@ const FALLBACK_TEXT = {
         removeValue: "Remove this value",
         addAlias: "Type an alias and press Enter to add",
         addTag: "Type a tag and press Enter to add",
+        dragHandle: "Drag to reorder",
+        movedProperty: "Moved property",
         saveFailed: "Failed to save property",
         pluginName: "Doc Properties",
         type_text: "Text",
@@ -125,9 +131,99 @@ class DocPropertiesPlugin extends Plugin {
         }
     }
 
-    onload() {
+    readOrder(docId) {
+        if (this._orderCache && Array.isArray(this._orderCache[docId])) {
+            return this._orderCache[docId].filter((key) => typeof key === "string");
+        }
+        if (this._orderCacheLoaded) return null;
+        try {
+            const raw = localStorage.getItem(STORAGE_ORDER_CACHE);
+            if (!raw) return null;
+            const all = JSON.parse(raw);
+            return all && Array.isArray(all[docId]) ? all[docId].filter((key) => typeof key === "string") : null;
+        } catch (err) {
+            return null;
+        }
+    }
+
+    writeOrder(docId, order) {
+        const clean = Array.from(new Set((order || []).filter((key) => typeof key === "string")));
+        if (!this._orderCache || typeof this._orderCache !== "object" || Array.isArray(this._orderCache)) {
+            this._orderCache = {};
+        }
+        this._orderCache[docId] = clean;
+        try {
+            const raw = localStorage.getItem(STORAGE_ORDER_CACHE);
+            let cache = raw ? JSON.parse(raw) : {};
+            if (!cache || typeof cache !== "object" || Array.isArray(cache)) cache = {};
+            cache[docId] = clean;
+            localStorage.setItem(STORAGE_ORDER_CACHE, JSON.stringify(cache));
+        } catch (err) {
+            // Local storage is only a cache; the order still lives in plugin data.
+        }
+        if (typeof this.saveData === "function") {
+            try {
+                const pending = this.saveData(STORAGE_ORDER, this._orderCache);
+                if (pending && typeof pending.catch === "function") pending.catch(() => {});
+            } catch (err) {
+                // Keep the in-memory order if persisting plugin data fails.
+            }
+        }
+    }
+
+    reconcileOrder(order, keys) {
+        const present = new Set(keys || []);
+        const result = [];
+        const seen = new Set();
+        (Array.isArray(order) ? order : []).forEach((key) => {
+            if (present.has(key) && !seen.has(key)) {
+                seen.add(key);
+                result.push(key);
+            }
+        });
+        (keys || []).filter((key) => !seen.has(key)).sort((a, b) => a.localeCompare(b)).forEach((key) => result.push(key));
+        return result;
+    }
+
+    settleOrder(st) {
+        const keys = Object.keys(st.attrs || {});
+        if (!Array.isArray(st.order)) st.order = keys.sort((a, b) => a.localeCompare(b));
+        else st.order = this.reconcileOrder(st.order, keys);
+        return st.order;
+    }
+
+    orderAfterChange(order, beforeAttrs, afterAttrs, options) {
+        let next = this.reconcileOrder(order, Object.keys(beforeAttrs));
+        const renameFrom = options && options.renameFrom;
+        const renameTo = options && options.renameTo;
+        if (renameFrom && renameTo) {
+            const index = next.indexOf(renameFrom);
+            next = next.filter((key) => key !== renameFrom && key !== renameTo);
+            if (Object.prototype.hasOwnProperty.call(afterAttrs, renameTo)) {
+                next.splice(index < 0 ? next.length : Math.min(index, next.length), 0, renameTo);
+            }
+        }
+        next = next.filter((key) => Object.prototype.hasOwnProperty.call(afterAttrs, key));
+        Object.keys(afterAttrs).forEach((key) => {
+            if (!next.includes(key)) next.push(key);
+        });
+        return next;
+    }
+
+    async onload() {
         this._panels = new Set();
         this._docTimers = new Map();
+        this._orderCache = {};
+        this._orderCacheLoaded = false;
+        if (typeof this.loadData === "function") {
+            try {
+                const saved = await this.loadData(STORAGE_ORDER);
+                if (saved && typeof saved === "object" && !Array.isArray(saved)) this._orderCache = saved;
+                this._orderCacheLoaded = true;
+            } catch (err) {
+                console.error("[siyuan-doc-properties] load property order failed:", err);
+            }
+        }
         this._handlers = {
             loaded: (ev) => {
                 const protyle = ev && ev.detail && ev.detail.protyle;
@@ -214,6 +310,8 @@ class DocPropertiesPlugin extends Plugin {
             attrs: {},
             loaded: false,
             collapsed: this.readCollapsed(),
+            order: this.readOrder(docId),
+            sorting: null,
             editing: null,
             adding: false,
             saving: false,
@@ -297,14 +395,14 @@ class DocPropertiesPlugin extends Plugin {
     async refresh(panel) {
         const st = panel && panel.__sdpState;
         if (!st) return;
-        if (st.editing || st.adding || st.saving) return;
+        if (st.editing || st.adding || st.saving || st.sorting) return;
         const rev = ++st.rev;
         try {
             const attrs = await this.fetchAttrs(st.docId);
             if (panel.__sdpState !== st || st.rev !== rev) return;
             st.attrs = attrs;
             st.loaded = true;
-            if (st.editing || st.adding) return;
+            if (st.editing || st.adding || st.saving || st.sorting) return;
             this.renderPanel(panel);
         } catch (err) {
             console.error("[siyuan-doc-properties] load attrs failed:", err);
@@ -329,7 +427,7 @@ class DocPropertiesPlugin extends Plugin {
             this._docTimers.delete(docId);
             this._panels.forEach((panel) => {
                 const st = panel.__sdpState;
-                if (st && st.docId === docId && !st.editing && !st.adding) this.refresh(panel);
+                if (st && st.docId === docId && !st.editing && !st.adding && !st.sorting) this.refresh(panel);
             });
         }, 120);
         this._docTimers.set(docId, timer);
@@ -340,7 +438,9 @@ class DocPropertiesPlugin extends Plugin {
         if (!st) return;
         this.syncMargins(panel);
         const readonly = this.isReadonly();
-        const keys = Object.keys(st.attrs).sort((a, b) => a.localeCompare(b));
+        // Before the first refresh, attrs is empty; do not prune the order loaded
+        // from plugin data until the document's actual attribute keys arrive.
+        const keys = st.loaded ? this.settleOrder(st) : [];
         const collapsed = !!st.collapsed;
         let bodyHtml = "";
         if (!collapsed) {
@@ -359,7 +459,8 @@ class DocPropertiesPlugin extends Plugin {
                 <span class="sdp-heading">${esc(this.t("properties"))}</span>
                 <span class="sdp-count">${keys.length}</span>
             </div>
-            ${bodyHtml}`;
+            ${bodyHtml}
+            <span class="sdp-sr-only" data-role="sort-status" role="status" aria-live="polite"></span>`;
         if (st.focusSel) {
             const sel = st.focusSel;
             st.focusSel = null;
@@ -380,6 +481,9 @@ class DocPropertiesPlugin extends Plugin {
         const typeIcon = TYPE_ICONS[type] || TYPE_ICONS.text;
         const typeTitle = this.t("type_" + type);
         const editKind = st.editing && st.editing.key === key ? st.editing.kind : null;
+        const typeControl = readonly
+            ? `<span class="sdp-type" title="${esc(typeTitle)}">${icon(typeIcon)}</span>`
+            : `<button class="sdp-type sdp-drag-handle" type="button" data-sort-handle="true" title="${esc(typeTitle + " · " + this.t("dragHandle"))} (Alt+↑/↓)" aria-label="${esc(typeTitle + " — " + this.t("dragHandle"))}" aria-pressed="false">${icon(typeIcon)}</button>`;
 
         let keyCell;
         if (editKind === "key" && !builtin) {
@@ -417,7 +521,7 @@ class DocPropertiesPlugin extends Plugin {
         }
 
         return `<div class="sdp-row${key === "alias" || key === "tags" ? " sdp-row--aliases" : ""}" data-key="${esc(key)}">
-            <span class="sdp-type" title="${esc(typeTitle)}">${icon(typeIcon)}</span>
+            ${typeControl}
             ${keyCell}
             ${valueCell}
             ${actionsCell}
@@ -578,7 +682,20 @@ class DocPropertiesPlugin extends Plugin {
 
         panel.addEventListener("keydown", (ev) => {
             const target = ev.target;
+            const st = panel.__sdpState;
+            if (st && st.sorting && ev.key === "Escape") {
+                ev.preventDefault();
+                this.finishSort(panel, false);
+                return;
+            }
             if (!(target instanceof HTMLInputElement)) {
+                const dragHandle = target instanceof Element ? target.closest(".sdp-drag-handle") : null;
+                if (dragHandle && ev.altKey && (ev.key === "ArrowUp" || ev.key === "ArrowDown")) {
+                    ev.preventDefault();
+                    const row = dragHandle.closest(".sdp-row[data-key]");
+                    if (row) this.shiftProperty(panel, row.getAttribute("data-key") || "", ev.key === "ArrowUp" ? -1 : 1);
+                    return;
+                }
                 if ((ev.key === "Enter" || ev.key === " ") && target instanceof Element && target.closest('[data-action="toggle"]')) {
                     ev.preventDefault();
                     this.toggleCollapsed(panel);
@@ -586,7 +703,6 @@ class DocPropertiesPlugin extends Plugin {
                 return;
             }
             const role = target.getAttribute("data-role");
-            const st = panel.__sdpState;
             if (!st) return;
             if (role === "add-key" && (ev.key === "ArrowDown" || ev.key === "ArrowUp")) {
                 ev.preventDefault();
@@ -684,6 +800,173 @@ class DocPropertiesPlugin extends Plugin {
             const item = ev.target instanceof Element ? ev.target.closest(".sdp-suggest-item") : null;
             if (item && panel.contains(item)) ev.preventDefault();
         });
+
+        panel.addEventListener("pointerdown", (ev) => {
+            const handle = ev.target instanceof Element ? ev.target.closest(".sdp-drag-handle") : null;
+            if (!handle || !panel.contains(handle)) return;
+            this.startSort(panel, handle, ev);
+        });
+
+        panel.addEventListener("pointermove", (ev) => {
+            const st = panel.__sdpState;
+            if (!st || !st.sorting || ev.pointerId !== st.sorting.pointerId) return;
+            ev.preventDefault();
+            this.updateSortMarker(panel, ev.clientY);
+        });
+
+        panel.addEventListener("pointerup", (ev) => {
+            const st = panel.__sdpState;
+            if (!st || !st.sorting || ev.pointerId !== st.sorting.pointerId) return;
+            ev.preventDefault();
+            this.finishSort(panel, true);
+        });
+
+        panel.addEventListener("pointercancel", (ev) => {
+            const st = panel.__sdpState;
+            if (!st || !st.sorting || ev.pointerId !== st.sorting.pointerId) return;
+            this.finishSort(panel, false);
+        });
+    }
+
+    propertyLabel(key) {
+        return Object.prototype.hasOwnProperty.call(BUILTIN_LABELS, key)
+            ? BUILTIN_LABELS[key]
+            : String(key || "").slice(PREFIX.length);
+    }
+
+    announceSort(panel, key, index, total) {
+        const status = panel.querySelector('[data-role="sort-status"]');
+        if (!status) return;
+        status.textContent = `${this.t("movedProperty")}: ${this.propertyLabel(key)} — ${index + 1}/${total}`;
+    }
+
+    startSort(panel, handle, ev) {
+        const st = panel && panel.__sdpState;
+        if (!st || st.sorting || st.saving || st.editing || st.adding || this.isReadonly()) return;
+        if (ev.button !== 0 || ev.isPrimary === false) return;
+        const row = handle.closest(".sdp-row[data-key]");
+        const list = row && row.parentElement;
+        if (!row || !list || !list.classList.contains("sdp-list")) return;
+        const rows = Array.from(list.querySelectorAll(":scope > .sdp-row[data-key]"));
+        if (rows.length < 2) return;
+        const key = row.getAttribute("data-key") || "";
+        const from = rows.indexOf(row);
+        const marker = document.createElement("div");
+        marker.className = "sdp-drop-marker";
+        marker.hidden = true;
+        marker.setAttribute("aria-hidden", "true");
+        list.appendChild(marker);
+        list.classList.add("sdp-list--sorting");
+        row.classList.add("sdp-row--dragging");
+        panel.classList.add("sdp-panel--sorting");
+        handle.setAttribute("aria-pressed", "true");
+        const sorting = {
+            key,
+            row,
+            list,
+            handle,
+            marker,
+            pointerId: ev.pointerId,
+            from,
+            insertAt: from,
+            canDrop: false,
+        };
+        st.sorting = sorting;
+        if (typeof handle.setPointerCapture === "function") {
+            const onLost = () => {
+                const current = panel.__sdpState;
+                if (current && current.sorting === sorting) this.finishSort(panel, false);
+            };
+            handle.addEventListener("lostpointercapture", onLost, { once: true });
+            try {
+                handle.setPointerCapture(ev.pointerId);
+            } catch (err) {
+                handle.removeEventListener("lostpointercapture", onLost);
+            }
+        }
+        if (typeof handle.focus === "function") handle.focus({ preventScroll: true });
+        this.updateSortMarker(panel, ev.clientY);
+        ev.preventDefault();
+    }
+
+    updateSortMarker(panel, clientY) {
+        const st = panel && panel.__sdpState;
+        const sorting = st && st.sorting;
+        if (!sorting) return;
+        const rows = Array.from(sorting.list.querySelectorAll(":scope > .sdp-row[data-key]")).filter((row) => row !== sorting.row);
+        let insertAt = rows.length;
+        for (let index = 0; index < rows.length; index += 1) {
+            const rect = rows[index].getBoundingClientRect();
+            if (clientY < rect.top + rect.height / 2) {
+                insertAt = index;
+                break;
+            }
+        }
+        sorting.insertAt = insertAt;
+        sorting.canDrop = insertAt !== sorting.from;
+        sorting.marker.hidden = !sorting.canDrop;
+        if (!sorting.canDrop) return;
+        const listRect = sorting.list.getBoundingClientRect();
+        let y = 0;
+        if (insertAt < rows.length) {
+            y = rows[insertAt].getBoundingClientRect().top - listRect.top;
+        } else if (rows.length) {
+            y = rows[rows.length - 1].getBoundingClientRect().bottom - listRect.top;
+        }
+        sorting.marker.style.top = `${Math.round(y)}px`;
+    }
+
+    finishSort(panel, commit) {
+        const st = panel && panel.__sdpState;
+        const sorting = st && st.sorting;
+        if (!sorting) return;
+        const shouldMove = !!(commit && sorting.canDrop);
+        const key = sorting.key;
+        const insertAt = sorting.insertAt;
+        sorting.marker.remove();
+        sorting.list.classList.remove("sdp-list--sorting");
+        sorting.row.classList.remove("sdp-row--dragging");
+        panel.classList.remove("sdp-panel--sorting");
+        sorting.handle.setAttribute("aria-pressed", "false");
+        st.sorting = null;
+        if (typeof sorting.handle.releasePointerCapture === "function") {
+            try {
+                sorting.handle.releasePointerCapture(sorting.pointerId);
+            } catch (err) {
+                // The pointer may already have been released by the browser.
+            }
+        }
+        if (!shouldMove) {
+            if (sorting.handle.isConnected) sorting.handle.focus({ preventScroll: true });
+            return;
+        }
+        const order = this.settleOrder(st).filter((item) => item !== key);
+        order.splice(Math.min(insertAt, order.length), 0, key);
+        st.order = order;
+        this.writeOrder(st.docId, order);
+        this.renderPanel(panel);
+        const row = Array.from(panel.querySelectorAll(".sdp-row[data-key]")).find((item) => item.getAttribute("data-key") === key);
+        const handle = row && row.querySelector(".sdp-drag-handle");
+        if (handle) handle.focus({ preventScroll: true });
+        this.announceSort(panel, key, order.indexOf(key), order.length);
+    }
+
+    shiftProperty(panel, key, delta) {
+        const st = panel && panel.__sdpState;
+        if (!st || !key || st.sorting || st.saving || st.editing || st.adding || this.isReadonly()) return;
+        const order = this.settleOrder(st).slice();
+        const from = order.indexOf(key);
+        const to = from + delta;
+        if (from < 0 || to < 0 || to >= order.length) return;
+        order.splice(from, 1);
+        order.splice(to, 0, key);
+        st.order = order;
+        this.writeOrder(st.docId, order);
+        this.renderPanel(panel);
+        const row = Array.from(panel.querySelectorAll(".sdp-row[data-key]")).find((item) => item.getAttribute("data-key") === key);
+        const handle = row && row.querySelector(".sdp-drag-handle");
+        if (handle) handle.focus({ preventScroll: true });
+        this.announceSort(panel, key, to, order.length);
     }
 
     toggleCollapsed(panel) {
@@ -854,7 +1137,7 @@ class DocPropertiesPlugin extends Plugin {
         const payload = {};
         payload[newKey] = value;
         payload[oldKey] = "";
-        this.setAttrs(panel, payload);
+        this.setAttrs(panel, payload, { renameFrom: oldKey, renameTo: newKey });
     }
 
     commitAdd(panel) {
@@ -914,22 +1197,25 @@ class DocPropertiesPlugin extends Plugin {
         this.setAttrs(panel, payload);
     }
 
-    async setAttrs(panel, payload) {
+    async setAttrs(panel, payload, options) {
         const st = panel && panel.__sdpState;
-        if (!st || st.saving) return false;
+        if (!st || st.saving || st.sorting) return false;
         st.saving = true;
         const previous = Object.assign({}, st.attrs);
+        const previousOrder = this.settleOrder(st).slice();
         Object.keys(payload).forEach((key) => {
             const value = payload[key];
             if (value === "" || value == null) delete st.attrs[key];
             else st.attrs[key] = String(value);
         });
+        st.order = this.orderAfterChange(previousOrder, previous, st.attrs, options);
         st.editing = null;
         st.adding = false;
         this.renderPanel(panel);
         try {
             const res = await fetchSyncPost("/api/attr/setBlockAttrs", { id: st.docId, attrs: payload });
             if (!res || res.code !== 0) throw new Error((res && res.msg) || this.t("saveFailed"));
+            this.writeOrder(st.docId, st.order);
             st.saving = false;
             if (st.aliasDraft || st.tagsDraft) {
                 st.focusSel = st.aliasDraft ? '[data-role="alias-input"]' : '[data-role="tags-input"]';
@@ -941,6 +1227,7 @@ class DocPropertiesPlugin extends Plugin {
             st.saving = false;
             if (panel.__sdpState === st) {
                 st.attrs = previous;
+                st.order = previousOrder;
                 this.renderPanel(panel);
             }
             showMessage(`${this.t("pluginName")}: ${(err && err.message) || this.t("saveFailed")}`, 6000, "error");

@@ -15,6 +15,8 @@
   "removeValue": "Remove this value",
   "addAlias": "Type an alias and press Enter to add",
   "addTag": "Type a tag and press Enter to add",
+  "dragHandle": "Drag to reorder",
+  "movedProperty": "Moved property",
   "saveFailed": "Failed to save property",
   "loadFailed": "Failed to load properties",
   "pluginName": "Doc Properties",
