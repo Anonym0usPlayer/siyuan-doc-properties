@@ -20,10 +20,7 @@
   "pluginName": "Doc Properties",
   "type_text": "Text",
   "type_number": "Number",
-  "type_checkbox": "Checkbox",
-  "type_url": "URL",
   "type_date": "Date",
-  "type_list": "List",
   "rules": "Display settings",
   "rulesTitle": "Property display settings",
   "rulesHint": "Hide properties you do not need, or customise the display name and control type. Settings apply to every document.",
@@ -33,5 +30,6 @@
   "renderAuto": "Auto",
   "rulesReset": "Reset",
   "rulesSaved": "Display settings saved",
-  "rulesEmpty": "This document has no properties yet"
+  "rulesEmpty": "This document has no properties yet",
+  "builtinAttr": "Built-in"
 }

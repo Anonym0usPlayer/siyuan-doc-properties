@@ -6,7 +6,7 @@ const STORAGE_COLLAPSED = "siyuan-doc-properties:collapsed";
 const STORAGE_ORDER_CACHE = "siyuan-doc-properties:order";
 const STORAGE_ORDER = "property-order.json";
 const STORAGE_RULES = "property-rules.json";
-const RENDER_CHOICES = ["auto", "text", "number", "checkbox", "url", "date", "list"];
+const RENDER_CHOICES = ["auto", "text", "number", "date"];
 const VALID_SUFFIX = /^[a-z][a-z0-9-]*$/;
 const BUILTIN_ATTRS = ["bookmark", "name", "alias", "memo", "tags"];
 const BUILTIN_LABELS = { bookmark: "bookmark", name: "name", alias: "alias", memo: "memo", tags: "tags" };
@@ -15,10 +15,17 @@ const BUILTIN_SUGGESTIONS = Object.values(BUILTIN_LABELS);
 const TYPE_ICONS = {
     text: "iconAlignLeft",
     number: "iconNumber",
-    checkbox: "iconCheck",
-    url: "iconLink",
     date: "iconCalendar",
-    list: "iconList",
+};
+
+const LINK_VALUE = /^https?:\/\/\S+$/i;
+
+const BUILTIN_ICONS = {
+    bookmark: "iconBookmark",
+    name: "iconFile",
+    alias: "iconFileText",
+    memo: "iconInfo",
+    tags: "iconTag",
 };
 
 const FALLBACK_TEXT = {
@@ -43,10 +50,8 @@ const FALLBACK_TEXT = {
         pluginName: "文档属性面板",
         type_text: "文本",
         type_number: "数字",
-        type_checkbox: "复选框",
-        type_url: "链接",
         type_date: "日期",
-        type_list: "列表",
+        builtinAttr: "内置属性",
         rules: "显示设置",
         rulesTitle: "属性显示设置",
         rulesHint: "隐藏不需要的属性，或自定义显示名与控件类型。设置对所有文档生效。",
@@ -79,10 +84,8 @@ const FALLBACK_TEXT = {
         pluginName: "Doc Properties",
         type_text: "Text",
         type_number: "Number",
-        type_checkbox: "Checkbox",
-        type_url: "URL",
         type_date: "Date",
-        type_list: "List",
+        builtinAttr: "Built-in",
         rules: "Display settings",
         rulesTitle: "Property display settings",
         rulesHint: "Hide properties you do not need, or customise the display name and control type. Settings apply to every document.",
@@ -113,11 +116,8 @@ function icon(name) {
 function detectType(value) {
     const v = String(value == null ? "" : value).trim();
     if (!v) return "text";
-    if (/^(true|false)$/i.test(v)) return "checkbox";
     if (/^-?\d+(\.\d+)?$/.test(v)) return "number";
-    if (/^https?:\/\/\S+$/i.test(v)) return "url";
     if (/^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?)?$/.test(v)) return "date";
-    if (/[,，、;；]/.test(v)) return "list";
     return "text";
 }
 
@@ -685,12 +685,17 @@ class DocPropertiesPlugin extends Plugin {
         const raw = st.attrs[key];
         const value = raw == null ? "" : String(raw);
         const type = this.resolvedType(key, value);
-        const typeIcon = TYPE_ICONS[type] || TYPE_ICONS.text;
-        const typeTitle = this.t("type_" + type);
+        const typeIcon = builtin
+            ? BUILTIN_ICONS[key] || TYPE_ICONS[type] || TYPE_ICONS.text
+            : TYPE_ICONS[type] || TYPE_ICONS.text;
+        const typeClass = builtin ? " sdp-type--builtin" : "";
+        const typeTitle = builtin
+            ? this.t("type_" + type) + " · " + this.t("builtinAttr")
+            : this.t("type_" + type);
         const editKind = st.editing && st.editing.key === key ? st.editing.kind : null;
         const typeControl = readonly
-            ? `<span class="sdp-type" title="${esc(typeTitle)}">${icon(typeIcon)}</span>`
-            : `<button class="sdp-type sdp-drag-handle" type="button" data-sort-handle="true" title="${esc(typeTitle + " · " + this.t("dragHandle"))} (Alt+↑/↓)" aria-label="${esc(typeTitle + " — " + this.t("dragHandle"))}" aria-pressed="false">${icon(typeIcon)}</button>`;
+            ? `<span class="sdp-type${typeClass}" title="${esc(typeTitle)}">${icon(typeIcon)}</span>`
+            : `<button class="sdp-type sdp-drag-handle${typeClass}" type="button" data-sort-handle="true" title="${esc(typeTitle + " · " + this.t("dragHandle"))} (Alt+↑/↓)" aria-label="${esc(typeTitle + " — " + this.t("dragHandle"))}" aria-pressed="false">${icon(typeIcon)}</button>`;
 
         let keyCell;
         if (editKind === "key" && !builtin) {
@@ -713,7 +718,7 @@ class DocPropertiesPlugin extends Plugin {
         } else {
             const actionAttr = readonly ? "" : ` data-action="edit-value" data-key="${esc(key)}"`;
             const titleAttr = readonly ? "" : ` title="${esc(this.t("editValueTitle"))}"`;
-            const cls = `sdp-value${type === "url" ? " sdp-value--link" : ""}${type === "date" ? " sdp-value--date" : ""}${readonly ? " sdp-value--static" : ""}`;
+            const cls = `sdp-value${LINK_VALUE.test(value) ? " sdp-value--link" : ""}${type === "date" ? " sdp-value--date" : ""}${readonly ? " sdp-value--static" : ""}`;
             valueCell = `<span class="${cls}"${actionAttr}${titleAttr}>${esc(value)}</span>`;
         }
 
@@ -879,6 +884,10 @@ class DocPropertiesPlugin extends Plugin {
                     break;
                 default:
                     break;
+            }
+            // 鼠标点击后主动释放焦点，避免行内的操作按钮因 :focus 残留而一直显示
+            if (target instanceof HTMLElement && target.tagName === "BUTTON" && ev.detail > 0) {
+                target.blur();
             }
         });
 
@@ -1064,6 +1073,8 @@ class DocPropertiesPlugin extends Plugin {
         panel.addEventListener("pointerdown", (ev) => {
             const handle = ev.target instanceof Element ? ev.target.closest(".sdp-drag-handle") : null;
             if (!handle || !panel.contains(handle)) return;
+            // 取消 mousedown 的默认行为，避免鼠标点击后手柄获得焦点并画出焦点框
+            ev.preventDefault();
             this.startSort(panel, handle, ev);
         });
 
@@ -1071,7 +1082,8 @@ class DocPropertiesPlugin extends Plugin {
             const st = panel.__sdpState;
             if (!st || !st.sorting || ev.pointerId !== st.sorting.pointerId) return;
             ev.preventDefault();
-            this.updateSortMarker(panel, ev.clientY);
+            st.sorting.lastY = ev.clientY;
+            this.updateSortPosition(panel, ev.clientY);
         });
 
         panel.addEventListener("pointerup", (ev) => {
@@ -1102,20 +1114,18 @@ class DocPropertiesPlugin extends Plugin {
 
     startSort(panel, handle, ev) {
         const st = panel && panel.__sdpState;
-        if (!st || st.sorting || st.saving || st.editing || st.adding || this.isReadonly()) return;
+        if (!st) return;
+        // 上一次拖拽若因指针在面板外释放而没收到 pointerup，这里先收尾，避免后续拖拽全部失效
+        if (st.sorting) this.finishSort(panel, false);
+        if (st.sorting || st.saving || st.editing || st.adding || this.isReadonly()) return;
         if (ev.button !== 0 || ev.isPrimary === false) return;
         const row = handle.closest(".sdp-row[data-key]");
         const list = row && row.parentElement;
         if (!row || !list || !list.classList.contains("sdp-list")) return;
-        const rows = Array.from(list.querySelectorAll(":scope > .sdp-row[data-key]"));
+        const rows = this.sortRows(list);
         if (rows.length < 2) return;
         const key = row.getAttribute("data-key") || "";
-        const from = rows.indexOf(row);
-        const marker = document.createElement("div");
-        marker.className = "sdp-drop-marker";
-        marker.hidden = true;
-        marker.setAttribute("aria-hidden", "true");
-        list.appendChild(marker);
+        const rect = row.getBoundingClientRect();
         list.classList.add("sdp-list--sorting");
         row.classList.add("sdp-row--dragging");
         panel.classList.add("sdp-panel--sorting");
@@ -1125,65 +1135,109 @@ class DocPropertiesPlugin extends Plugin {
             row,
             list,
             handle,
-            marker,
             pointerId: ev.pointerId,
-            from,
-            insertAt: from,
-            canDrop: false,
+            startIndex: rows.indexOf(row),
+            originalNext: this.nextSortRow(row),
+            grabOffset: Math.max(0, ev.clientY - rect.top),
+            moved: false,
+            lastY: ev.clientY,
+            hadKeyboardFocus: handle === document.activeElement && handle.matches(":focus-visible"),
         };
+        sorting.onWindowMove = (e) => {
+            const current = panel.__sdpState;
+            if (!current || current.sorting !== sorting || e.pointerId !== sorting.pointerId) return;
+            sorting.lastY = e.clientY;
+            this.updateSortPosition(panel, e.clientY);
+        };
+        sorting.onWindowUp = (e) => {
+            const current = panel.__sdpState;
+            if (!current || current.sorting !== sorting || e.pointerId !== sorting.pointerId) return;
+            this.finishSort(panel, true);
+        };
+        sorting.onWindowCancel = (e) => {
+            const current = panel.__sdpState;
+            if (!current || current.sorting !== sorting || e.pointerId !== sorting.pointerId) return;
+            this.finishSort(panel, false);
+        };
+        sorting.onWindowKey = (e) => {
+            const current = panel.__sdpState;
+            if (!current || current.sorting !== sorting) return;
+            if (e.key !== "Escape") return;
+            e.preventDefault();
+            e.stopPropagation();
+            this.finishSort(panel, false);
+        };
+        window.addEventListener("pointermove", sorting.onWindowMove, true);
+        window.addEventListener("pointerup", sorting.onWindowUp, true);
+        window.addEventListener("pointercancel", sorting.onWindowCancel, true);
+        window.addEventListener("keydown", sorting.onWindowKey, true);
         st.sorting = sorting;
-        if (typeof handle.setPointerCapture === "function") {
-            const onLost = () => {
-                const current = panel.__sdpState;
-                if (current && current.sorting === sorting) this.finishSort(panel, false);
-            };
-            handle.addEventListener("lostpointercapture", onLost, { once: true });
-            try {
-                handle.setPointerCapture(ev.pointerId);
-            } catch (err) {
-                handle.removeEventListener("lostpointercapture", onLost);
-            }
-        }
-        if (typeof handle.focus === "function") handle.focus({ preventScroll: true });
-        this.updateSortMarker(panel, ev.clientY);
+        /*
+         * 这里不用 setPointerCapture：拖拽过程中会把行本身在 DOM 里移动（insertBefore），
+         * 节点被“移出再插入”会让浏览器立即释放指针捕获，触发 lostpointercapture，
+         * 拖拽刚走一步就被当成取消——这正是从上往下拖没有反应的原因。
+         * 改由 window 上的 capture 监听接管指针移动与松手。
+         */
         ev.preventDefault();
     }
 
-    updateSortMarker(panel, clientY) {
+    sortRows(list) {
+        if (!list) return [];
+        return Array.from(list.querySelectorAll(":scope > .sdp-row[data-key]"));
+    }
+
+    nextSortRow(row) {
+        let node = row ? row.nextElementSibling : null;
+        while (node && !(node.classList && node.classList.contains("sdp-row") && node.hasAttribute("data-key"))) {
+            node = node.nextElementSibling;
+        }
+        return node && node.parentElement === row.parentElement ? node : null;
+    }
+
+    /*
+     * 拖拽时直接移动行的 DOM 位置（而不是只画一条插入线）：
+     * 指针越过相邻行中线，就把被拖行插到那一行前后，两个方向的判定阈值因此完全对称，
+     * 从上往下拖也只需要越过一行高度的一半即可换位。
+     */
+    updateSortPosition(panel, clientY) {
         const st = panel && panel.__sdpState;
         const sorting = st && st.sorting;
-        if (!sorting) return;
-        const rows = Array.from(sorting.list.querySelectorAll(":scope > .sdp-row[data-key]")).filter((row) => row !== sorting.row);
-        let insertAt = rows.length;
-        for (let index = 0; index < rows.length; index += 1) {
-            const rect = rows[index].getBoundingClientRect();
+        if (!sorting || !sorting.row || !sorting.row.isConnected) return;
+        const list = sorting.list;
+        const row = sorting.row;
+        const siblings = this.sortRows(list).filter((item) => item !== row);
+        if (!siblings.length) return;
+        let target = null;
+        let before = false;
+        for (const sibling of siblings) {
+            const rect = sibling.getBoundingClientRect();
             if (clientY < rect.top + rect.height / 2) {
-                insertAt = index;
+                target = sibling;
+                before = true;
                 break;
             }
+            target = sibling;
+            before = false;
         }
-        sorting.insertAt = insertAt;
-        sorting.canDrop = insertAt !== sorting.from;
-        sorting.marker.hidden = !sorting.canDrop;
-        if (!sorting.canDrop) return;
-        const listRect = sorting.list.getBoundingClientRect();
-        let y = 0;
-        if (insertAt < rows.length) {
-            y = rows[insertAt].getBoundingClientRect().top - listRect.top;
-        } else if (rows.length) {
-            y = rows[rows.length - 1].getBoundingClientRect().bottom - listRect.top;
-        }
-        sorting.marker.style.top = `${Math.round(y)}px`;
+        if (!target) return;
+        const reference = before ? target : this.nextSortRow(target);
+        if (reference === row) return;
+        if (!before && this.nextSortRow(row) === reference) return;
+        list.insertBefore(row, reference);
     }
 
     finishSort(panel, commit) {
         const st = panel && panel.__sdpState;
         const sorting = st && st.sorting;
         if (!sorting) return;
-        const shouldMove = !!(commit && sorting.canDrop);
-        const key = sorting.key;
-        const insertAt = sorting.insertAt;
-        sorting.marker.remove();
+        if (sorting.onWindowMove) window.removeEventListener("pointermove", sorting.onWindowMove, true);
+        if (sorting.onWindowUp) window.removeEventListener("pointerup", sorting.onWindowUp, true);
+        if (sorting.onWindowCancel) window.removeEventListener("pointercancel", sorting.onWindowCancel, true);
+        if (sorting.onWindowKey) window.removeEventListener("keydown", sorting.onWindowKey, true);
+        if (commit && sorting.lastY != null && sorting.row && sorting.row.isConnected) {
+            // 用最终指针位置再算一次，避免高频拖动时 pointermove 被合并导致落点失真
+            this.updateSortPosition(panel, sorting.lastY);
+        }
         sorting.list.classList.remove("sdp-list--sorting");
         sorting.row.classList.remove("sdp-row--dragging");
         panel.classList.remove("sdp-panel--sorting");
@@ -1191,25 +1245,37 @@ class DocPropertiesPlugin extends Plugin {
         st.sorting = null;
         if (typeof sorting.handle.releasePointerCapture === "function") {
             try {
-                sorting.handle.releasePointerCapture(sorting.pointerId);
+                if (sorting.handle.hasPointerCapture && sorting.handle.hasPointerCapture(sorting.pointerId)) {
+                    sorting.handle.releasePointerCapture(sorting.pointerId);
+                }
             } catch (err) {
                 // The pointer may already have been released by the browser.
             }
         }
+        const rows = this.sortRows(sorting.list);
+        const index = rows.indexOf(sorting.row);
+        const shouldMove = !!commit && index > -1 && index !== sorting.startIndex;
         if (!shouldMove) {
-            if (sorting.handle.isConnected) sorting.handle.focus({ preventScroll: true });
+            // 取消或落点未变：把行放回原位，避免留下半途的视觉顺序
+            if (index > -1 && index !== sorting.startIndex && sorting.originalNext && sorting.originalNext.parentElement === sorting.list) {
+                sorting.list.insertBefore(sorting.row, sorting.originalNext);
+            }
+            if (sorting.hadKeyboardFocus && sorting.handle.isConnected) {
+                sorting.handle.focus({ preventScroll: true });
+            } else if (sorting.handle.isConnected && sorting.handle === document.activeElement) {
+                sorting.handle.blur();
+            }
             this.refreshIfPending(panel);
             return;
         }
-        const order = this.settleOrder(st).filter((item) => item !== key);
-        order.splice(Math.min(insertAt, order.length), 0, key);
+        const order = this.sortRows(sorting.list).map((item) => item.getAttribute("data-key")).filter((item) => item);
         st.order = order;
         this.writeOrder(st.docId, order);
-        this.renderPanel(panel);
-        const row = Array.from(panel.querySelectorAll(".sdp-row[data-key]")).find((item) => item.getAttribute("data-key") === key);
-        const handle = row && row.querySelector(".sdp-drag-handle");
-        if (handle) handle.focus({ preventScroll: true });
-        this.announceSort(panel, key, order.indexOf(key), order.length);
+        if (sorting.hadKeyboardFocus) {
+            const handle = sorting.row.isConnected ? sorting.row.querySelector(".sdp-drag-handle") : null;
+            if (handle) handle.focus({ preventScroll: true });
+        }
+        this.announceSort(panel, sorting.key, index, order.length);
         this.refreshIfPending(panel);
     }
 
@@ -1420,33 +1486,28 @@ class DocPropertiesPlugin extends Plugin {
         const value = String(valueInput.value || "").trim();
         if (BUILTIN_ATTRS.includes(name) || Object.values(BUILTIN_LABELS).includes(name)) {
             const key = Object.prototype.hasOwnProperty.call(BUILTIN_LABELS, name) ? name : Object.keys(BUILTIN_LABELS).find((item) => BUILTIN_LABELS[item] === name);
+            if (!value) {
+                // 内置属性只有名字、没有值时不落库，直接收起这一行
+                this.cancelAdding(panel);
+                return;
+            }
             if (key === "alias" || key === "tags") {
-                if (!value) {
-                    valueInput.focus();
-                    showMessage(this.t("emptyValue"), 3000, "info");
-                    return;
-                }
                 st.adding = false;
                 this.addMultiValue(panel, key, { value });
                 return;
             }
-            if (!value) {
-                valueInput.focus();
-                showMessage(this.t("emptyValue"), 3000, "info");
-                return;
-            }
             this.setAttrs(panel, { [key]: value });
+            return;
+        }
+        if (!value) {
+            // 只有属性名、没有值：不落库，直接收起这次添加（内置与自定义属性一致）
+            this.cancelAdding(panel);
             return;
         }
         const suffix = normalizeSuffix(name);
         if (!suffix || !VALID_SUFFIX.test(suffix)) {
             showMessage(this.t("invalidName"), 4000, "error");
             keyInput.focus();
-            return;
-        }
-        if (!value) {
-            valueInput.focus();
-            showMessage(this.t("emptyValue"), 3000, "info");
             return;
         }
         const key = PREFIX + suffix;

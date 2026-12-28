@@ -7,9 +7,9 @@ An Obsidian- and Affine-inspired custom properties panel for SiYuan Note. It app
 - View `custom-*` attributes and common built-in block attributes in a compact, collapsible panel.
 - Edit values inline, rename keys, add properties, and remove properties.
 - Drag the type icon at the left of a row to reorder properties. New properties are appended at the end, and each document's order is saved.
-- Customise each property's display name and control type, or hide properties you do not need. Settings apply to every document.
+- Customise each property's display name and control type (auto, text, number, date), or hide properties you do not need. Settings apply to every document.
 - Edit bookmarks, names, aliases, memos, and tags. Aliases and tags can be added or removed one item at a time.
-- Infer a display type from the value: text, number, checkbox, URL, date, or list. Date values are edited with a native date picker.
+- Infer a display type from the value: text, number, or date. Date values are edited with a native date picker, and `http(s)` links are shown in link style.
 - Follow the active SiYuan light or dark theme.
 - Stay in sync with SiYuan in both directions: adding or removing tags in SiYuan's title bar, or editing bookmark, name, alias, or memo, refreshes open panels immediately; panel edits write back to SiYuan.
 - Keep the panel read-only in publish or read-only mode.
@@ -28,7 +28,7 @@ Property names are stored with the `custom-` prefix. The suffix is normalized to
 
 - Built-in properties use SiYuan's `bookmark`, `name`, `alias`, `memo`, and `tags` keys. Internal tag metadata attributes are hidden; tags are read from and written through the `tags` attribute.
 - Other built-in attributes such as `title`, `type`, and `updated` are intentionally omitted.
-- Display types are inferred from the current value and are visual hints, not separate typed storage.
+- Display types are inferred from the current value and are visual hints, not separate typed storage; the control type only chooses which input control edits the value.
 - Empty values are not saved.
 - The panel edits the current document's attributes; it does not provide a schema or workspace-wide property manager.
 
