@@ -4,6 +4,7 @@
   "url": "https://github.com/Anonym0usPlayer/siyuan-doc-properties",
   "version": "1.0.1",
   "icon": "icon.png",
+  "preview": "preview.png",
   "readme": {
     "default": "README.md",
     "zh-CN": "README_zh_CN.md"
