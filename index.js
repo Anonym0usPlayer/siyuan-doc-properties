@@ -316,6 +316,7 @@ class DocPropertiesPlugin extends Plugin {
             pendingMulti: [],
             focusSel: null,
             rev: 0,
+            refreshPending: false,
             _titleEl: null,
             _ro: null,
         };
@@ -391,27 +392,69 @@ class DocPropertiesPlugin extends Plugin {
     async refresh(panel) {
         const st = panel && panel.__sdpState;
         if (!st) return;
-        if (st.editing || st.adding || st.saving || st.sorting) return;
+        if (st.editing || st.adding || st.saving || st.sorting) {
+            st.refreshPending = true;
+            return;
+        }
+        st.refreshPending = false;
         const rev = ++st.rev;
         try {
             const attrs = await this.fetchAttrs(st.docId);
             if (panel.__sdpState !== st || st.rev !== rev) return;
             st.attrs = attrs;
             st.loaded = true;
-            if (st.editing || st.adding || st.saving || st.sorting) return;
+            if (st.editing || st.adding || st.saving || st.sorting) {
+                st.refreshPending = true;
+                return;
+            }
             this.renderPanel(panel);
         } catch (err) {
             console.error("[siyuan-doc-properties] load attrs failed:", err);
         }
     }
 
+    refreshIfPending(panel) {
+        const st = panel && panel.__sdpState;
+        if (!st || !st.refreshPending) return;
+        if (st.editing || st.adding || st.saving || st.sorting) return;
+        this.refresh(panel);
+    }
+
+    transactionList(data) {
+        if (Array.isArray(data)) return data;
+        if (typeof data !== "string") return [];
+        try {
+            const parsed = JSON.parse(data);
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (err) {
+            return [];
+        }
+    }
+
+    attrOperationTouchesPanel(op) {
+        if (!op || !op.id) return false;
+        if (op.action === "updateAttrs") return true;
+        if (op.action !== "setAttrs") return false;
+        let attrs = op.data;
+        if (typeof attrs === "string") {
+            try {
+                attrs = JSON.parse(attrs);
+            } catch (err) {
+                // Be conservative: a malformed payload may still be a property edit.
+                return true;
+            }
+        }
+        if (!attrs || typeof attrs !== "object" || Array.isArray(attrs)) return true;
+        return Object.keys(attrs).some((key) => BUILTIN_ATTRS.includes(key) || key.startsWith(PREFIX));
+    }
+
     onWs(ev) {
         const detail = ev && ev.detail;
-        if (!detail || detail.cmd !== "transactions" || !Array.isArray(detail.data)) return;
-        detail.data.forEach((tx) => {
+        if (!detail || detail.cmd !== "transactions") return;
+        this.transactionList(detail.data).forEach((tx) => {
             const ops = (tx && tx.doOperations) || [];
             ops.forEach((op) => {
-                if (op && op.action === "updateAttrs" && op.id) this.scheduleRefreshDoc(op.id);
+                if (this.attrOperationTouchesPanel(op)) this.scheduleRefreshDoc(op.id);
             });
         });
     }
@@ -423,7 +466,10 @@ class DocPropertiesPlugin extends Plugin {
             this._docTimers.delete(docId);
             this._panels.forEach((panel) => {
                 const st = panel.__sdpState;
-                if (st && st.docId === docId && !st.editing && !st.adding && !st.sorting) this.refresh(panel);
+                if (st && st.docId === docId) {
+                    st.refreshPending = true;
+                    this.refresh(panel);
+                }
             });
         }, 120);
         this._docTimers.set(docId, timer);
@@ -741,6 +787,7 @@ class DocPropertiesPlugin extends Plugin {
                     ev.preventDefault();
                     st.editing = null;
                     this.renderPanel(panel);
+                    this.refreshIfPending(panel);
                 } else if (role === "add-key") {
                     ev.preventDefault();
                     const list = panel.querySelector(".sdp-suggest-list");
@@ -967,6 +1014,7 @@ class DocPropertiesPlugin extends Plugin {
         }
         if (!shouldMove) {
             if (sorting.handle.isConnected) sorting.handle.focus({ preventScroll: true });
+            this.refreshIfPending(panel);
             return;
         }
         const order = this.settleOrder(st).filter((item) => item !== key);
@@ -978,6 +1026,7 @@ class DocPropertiesPlugin extends Plugin {
         const handle = row && row.querySelector(".sdp-drag-handle");
         if (handle) handle.focus({ preventScroll: true });
         this.announceSort(panel, key, order.indexOf(key), order.length);
+        this.refreshIfPending(panel);
     }
 
     shiftProperty(panel, key, delta) {
@@ -1049,6 +1098,7 @@ class DocPropertiesPlugin extends Plugin {
         if (!st) return;
         st.adding = false;
         this.renderPanel(panel);
+        this.refreshIfPending(panel);
     }
 
     commitValueEdit(panel, input) {
@@ -1063,11 +1113,13 @@ class DocPropertiesPlugin extends Plugin {
                 else {
                     st.editing = null;
                     this.renderPanel(panel);
+                    this.refreshIfPending(panel);
                 }
                 return;
             }
             st.editing = null;
             this.renderPanel(panel);
+            this.refreshIfPending(panel);
             if (!value) showMessage(this.t("emptyValue"), 3000, "info");
             return;
         }
@@ -1142,6 +1194,7 @@ class DocPropertiesPlugin extends Plugin {
         if (!suffix || !VALID_SUFFIX.test(suffix)) {
             st.editing = null;
             this.renderPanel(panel);
+            this.refreshIfPending(panel);
             showMessage(this.t("invalidName"), 4000, "error");
             return;
         }
@@ -1149,11 +1202,13 @@ class DocPropertiesPlugin extends Plugin {
         if (newKey === oldKey) {
             st.editing = null;
             this.renderPanel(panel);
+            this.refreshIfPending(panel);
             return;
         }
         if (Object.prototype.hasOwnProperty.call(st.attrs, newKey)) {
             st.editing = null;
             this.renderPanel(panel);
+            this.refreshIfPending(panel);
             showMessage(this.t("nameExists"), 4000, "error");
             return;
         }
@@ -1161,6 +1216,7 @@ class DocPropertiesPlugin extends Plugin {
         if (!value) {
             st.editing = null;
             this.renderPanel(panel);
+            this.refreshIfPending(panel);
             return;
         }
         const payload = {};
@@ -1251,6 +1307,7 @@ class DocPropertiesPlugin extends Plugin {
                 this.renderPanel(panel);
             }
             if (st.pendingMulti.length) this.flushMultiQueue(panel);
+            else this.refreshIfPending(panel);
             return true;
         } catch (err) {
             st.saving = false;
@@ -1260,6 +1317,7 @@ class DocPropertiesPlugin extends Plugin {
                 this.renderPanel(panel);
             }
             showMessage(`${this.t("pluginName")}: ${(err && err.message) || this.t("saveFailed")}`, 6000, "error");
+            this.refreshIfPending(panel);
             return false;
         }
     }

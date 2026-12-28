@@ -10,7 +10,7 @@ An Obsidian- and Affine-inspired custom properties panel for SiYuan Note. It app
 - Edit bookmarks, names, aliases, memos, and tags. Aliases and tags can be added or removed one item at a time.
 - Infer a display type from the value: text, number, checkbox, URL, date, or list.
 - Follow the active SiYuan light or dark theme.
-- Refresh open panels when SiYuan broadcasts attribute updates.
+- Stay in sync with SiYuan in both directions: adding or removing tags in SiYuan's title bar, or editing bookmark, name, alias, or memo, refreshes open panels immediately; panel edits write back to SiYuan.
 - Keep the panel read-only in publish or read-only mode.
 
 ## Install
