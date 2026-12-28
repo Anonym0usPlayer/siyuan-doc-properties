@@ -4,6 +4,8 @@
 
 ## [未发布]
 
+## [1.1.0] - 2026-12-28
+
 ### 新增
 
 - 属性显示设置：面板标题右侧新增齿轮按钮，可在一个弹窗里为每个属性指定显示名、控件类型（自动、文本、数字、复选框、链接、日期、列表），或直接隐藏不需要的属性。设置对所有文档生效，保存在插件数据目录 `data/storage/petal/siyuan-doc-properties/property-rules.json`。
@@ -38,7 +40,8 @@
 - 输入交互：新增属性与别名输入支持失焦或 Esc 自动确认，属性名为空时取消添加，行内值失焦即保存。
 - 按值推断显示类型（文本、数字、复选框、链接、日期、列表），跟随思源明暗主题，发布模式与只读模式下保持只读。
 
-[未发布]: https://github.com/Anonym0usPlayer/siyuan-doc-properties/compare/v1.0.2...HEAD
+[未发布]: https://github.com/Anonym0usPlayer/siyuan-doc-properties/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Anonym0usPlayer/siyuan-doc-properties/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/Anonym0usPlayer/siyuan-doc-properties/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/Anonym0usPlayer/siyuan-doc-properties/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Anonym0usPlayer/siyuan-doc-properties/releases/tag/v1.0.0
