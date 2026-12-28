@@ -4,11 +4,14 @@
 
 ## [未发布]
 
-## [1.0.1] - 2026-12-28
+## [1.0.2] - 2026-12-28
 
 ### 新增
 
 - 集市预览图：`preview.png`（1600×829），并在 `plugin.json` 中声明 `preview` 字段，插件集市卡片可直接看到属性面板截图。
+- 仓库补充 `CHANGELOG.md` 与 `AGENTS.md`，`package.zip` 一并携带更新日志。
+
+## [1.0.1] - 2026-12-28
 
 ### 修复
 
@@ -25,6 +28,7 @@
 - 输入交互：新增属性与别名输入支持失焦或 Esc 自动确认，属性名为空时取消添加，行内值失焦即保存。
 - 按值推断显示类型（文本、数字、复选框、链接、日期、列表），跟随思源明暗主题，发布模式与只读模式下保持只读。
 
-[未发布]: https://github.com/Anonym0usPlayer/siyuan-doc-properties/compare/v1.0.1...HEAD
+[未发布]: https://github.com/Anonym0usPlayer/siyuan-doc-properties/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/Anonym0usPlayer/siyuan-doc-properties/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/Anonym0usPlayer/siyuan-doc-properties/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Anonym0usPlayer/siyuan-doc-properties/releases/tag/v1.0.0
