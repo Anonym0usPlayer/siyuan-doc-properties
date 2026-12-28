@@ -35,6 +35,10 @@ Property names are stored with the `custom-` prefix. The suffix is normalized to
 
 Requires SiYuan Note 3.8.0 or newer. The plugin uses SiYuan's `getBlockAttrs` and `setBlockAttrs` APIs.
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
 ## License
 
 MIT

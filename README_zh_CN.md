@@ -34,6 +34,10 @@
 
 需要思源笔记 3.8.0 或更新版本。插件使用思源的 `getBlockAttrs` 和 `setBlockAttrs` API。
 
+## 更新日志
+
+版本变更见 [CHANGELOG.md](CHANGELOG.md)。
+
 ## 许可证
 
 MIT
