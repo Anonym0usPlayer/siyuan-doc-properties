@@ -50,7 +50,7 @@
 
 ## 更新日志
 
-版本变更见 [CHANGELOG.md](CHANGELOG.md)。
+版本变更见 [CHANGELOG.md](https://github.com/Anonym0usPlayer/siyuan-doc-properties/blob/main/CHANGELOG.md)。
 
 ## 许可证
 

@@ -51,7 +51,7 @@ Requires SiYuan Note 3.8.0 or newer. The plugin uses SiYuan's `getBlockAttrs` an
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for release notes.
+See [CHANGELOG.md](https://github.com/Anonym0usPlayer/siyuan-doc-properties/blob/main/CHANGELOG.md) for release notes.
 
 ## License
 
