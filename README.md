@@ -7,8 +7,9 @@ An Obsidian- and Affine-inspired custom properties panel for SiYuan Note. It app
 - View `custom-*` attributes and common built-in block attributes in a compact, collapsible panel.
 - Edit values inline, rename keys, add properties, and remove properties.
 - Drag the type icon at the left of a row to reorder properties. New properties are appended at the end, and each document's order is saved.
+- Customise each property's display name and control type, or hide properties you do not need. Settings apply to every document.
 - Edit bookmarks, names, aliases, memos, and tags. Aliases and tags can be added or removed one item at a time.
-- Infer a display type from the value: text, number, checkbox, URL, date, or list.
+- Infer a display type from the value: text, number, checkbox, URL, date, or list. Date values are edited with a native date picker.
 - Follow the active SiYuan light or dark theme.
 - Stay in sync with SiYuan in both directions: adding or removing tags in SiYuan's title bar, or editing bookmark, name, alias, or memo, refreshes open panels immediately; panel edits write back to SiYuan.
 - Keep the panel read-only in publish or read-only mode.
@@ -30,6 +31,19 @@ Property names are stored with the `custom-` prefix. The suffix is normalized to
 - Display types are inferred from the current value and are visual hints, not separate typed storage.
 - Empty values are not saved.
 - The panel edits the current document's attributes; it does not provide a schema or workspace-wide property manager.
+
+## Data safety
+
+The plugin reads and writes properties locally through the SiYuan kernel. It contacts no third-party service and never uploads document content or property data. The only interfaces it uses are:
+
+| Interface | Purpose |
+| --- | --- |
+| `POST /api/attr/getBlockAttrs` | Read the current document's properties |
+| `POST /api/attr/setBlockAttrs` | Write edited, added, or deleted properties |
+| Plugin events `loaded-protyle-static`, `loaded-protyle-dynamic`, `switch-protyle`, `destroy-protyle` | Mount or unmount the panel when a document opens, switches, or closes |
+| `transactions` notifications inside the plugin `ws-main` event | Notice property changes made by SiYuan itself and refresh the panel |
+
+Display rules and per-document property order live in the plugin data directory (`data/storage/petal/siyuan-doc-properties/`). They are never written into note content and are not synced with documents. Disabling the plugin stops all of the above.
 
 ## Compatibility
 

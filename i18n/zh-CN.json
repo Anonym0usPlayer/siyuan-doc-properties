@@ -23,5 +23,15 @@
   "type_checkbox": "复选框",
   "type_url": "链接",
   "type_date": "日期",
-  "type_list": "列表"
+  "type_list": "列表",
+  "rules": "显示设置",
+  "rulesTitle": "属性显示设置",
+  "rulesHint": "隐藏不需要的属性，或自定义显示名与控件类型。设置对所有文档生效。",
+  "ruleLabel": "显示名",
+  "ruleRender": "控件",
+  "ruleHidden": "隐藏该属性",
+  "renderAuto": "自动",
+  "rulesReset": "恢复默认",
+  "rulesSaved": "显示设置已保存",
+  "rulesEmpty": "当前文档还没有属性"
 }

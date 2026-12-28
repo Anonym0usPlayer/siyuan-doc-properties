@@ -468,3 +468,84 @@
     clip-path: inset(50%);
     white-space: nowrap;
 }
+
+/* 显示设置：面板头部入口与规则弹窗 */
+.sdp-rules-btn {
+    margin-left: auto;
+    width: 22px;
+    height: 22px;
+}
+
+.sdp-rules-btn .sdp-icon {
+    width: 13px;
+    height: 13px;
+}
+
+.sdp-value--date {
+    font-variant-numeric: tabular-nums;
+}
+
+.sdp-input--date {
+    font-variant-numeric: tabular-nums;
+}
+
+.sdp-rules {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.sdp-rules-hint {
+    color: var(--b3-theme-on-surface);
+    font-size: 12px;
+    line-height: 1.6;
+    opacity: 0.85;
+}
+
+.sdp-rules-grid {
+    display: grid;
+    grid-template-columns: 60px minmax(0, 1fr) minmax(0, 1.2fr) 116px;
+    gap: 6px 10px;
+    align-items: center;
+    max-height: 46vh;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.sdp-rule-row {
+    display: contents;
+}
+
+.sdp-rules-head {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--b3-theme-on-surface);
+    opacity: 0.7;
+    white-space: nowrap;
+}
+
+.sdp-rule-hidden {
+    justify-self: center;
+    margin: 0;
+    cursor: pointer;
+}
+
+.sdp-rule-key {
+    overflow: hidden;
+    color: var(--b3-theme-on-background);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sdp-rule-label,
+.sdp-rule-render {
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.sdp-rules-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}

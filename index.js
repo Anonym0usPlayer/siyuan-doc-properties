@@ -5,6 +5,8 @@ const PREFIX = "custom-";
 const STORAGE_COLLAPSED = "siyuan-doc-properties:collapsed";
 const STORAGE_ORDER_CACHE = "siyuan-doc-properties:order";
 const STORAGE_ORDER = "property-order.json";
+const STORAGE_RULES = "property-rules.json";
+const RENDER_CHOICES = ["auto", "text", "number", "checkbox", "url", "date", "list"];
 const VALID_SUFFIX = /^[a-z][a-z0-9-]*$/;
 const BUILTIN_ATTRS = ["bookmark", "name", "alias", "memo", "tags"];
 const BUILTIN_LABELS = { bookmark: "bookmark", name: "name", alias: "alias", memo: "memo", tags: "tags" };
@@ -45,6 +47,16 @@ const FALLBACK_TEXT = {
         type_url: "链接",
         type_date: "日期",
         type_list: "列表",
+        rules: "显示设置",
+        rulesTitle: "属性显示设置",
+        rulesHint: "隐藏不需要的属性，或自定义显示名与控件类型。设置对所有文档生效。",
+        ruleLabel: "显示名",
+        ruleRender: "控件",
+        ruleHidden: "隐藏该属性",
+        renderAuto: "自动",
+        rulesReset: "恢复默认",
+        rulesSaved: "显示设置已保存",
+        rulesEmpty: "当前文档还没有属性",
     },
     en: {
         properties: "Properties",
@@ -71,6 +83,16 @@ const FALLBACK_TEXT = {
         type_url: "URL",
         type_date: "Date",
         type_list: "List",
+        rules: "Display settings",
+        rulesTitle: "Property display settings",
+        rulesHint: "Hide properties you do not need, or customise the display name and control type. Settings apply to every document.",
+        ruleLabel: "Display name",
+        ruleRender: "Control",
+        ruleHidden: "Hide this property",
+        renderAuto: "Auto",
+        rulesReset: "Reset",
+        rulesSaved: "Display settings saved",
+        rulesEmpty: "This document has no properties yet",
     },
 };
 
@@ -117,6 +139,57 @@ class DocPropertiesPlugin extends Plugin {
     isReadonly() {
         const s = window.siyuan;
         return !!(s && ((s.config && s.config.readonly) || s.isPublish));
+    }
+
+    normalizeRules(raw) {
+        const out = {};
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+        Object.keys(raw).forEach((key) => {
+            const rule = raw[key];
+            if (!rule || typeof rule !== "object" || Array.isArray(rule)) return;
+            const clean = {};
+            if (rule.hidden === true) clean.hidden = true;
+            const label = typeof rule.label === "string" ? rule.label.trim() : "";
+            if (label) clean.label = label;
+            if (RENDER_CHOICES.includes(rule.render) && rule.render !== "auto") clean.render = rule.render;
+            if (Object.keys(clean).length) out[key] = clean;
+        });
+        return out;
+    }
+
+    readRule(key) {
+        const rule = (this._rules || {})[key];
+        return rule && typeof rule === "object" ? rule : {};
+    }
+
+    isHiddenKey(key) {
+        return this.readRule(key).hidden === true;
+    }
+
+    defaultLabel(key) {
+        if (BUILTIN_ATTRS.includes(key)) return BUILTIN_LABELS[key] || key;
+        return key.startsWith(PREFIX) ? key.slice(PREFIX.length) : key;
+    }
+
+    resolvedType(key, value) {
+        const rule = this.readRule(key);
+        if (rule.render) return rule.render;
+        return BUILTIN_ATTRS.includes(key) ? "text" : detectType(value);
+    }
+
+    writeRules(rules) {
+        this._rules = this.normalizeRules(rules);
+        if (typeof this.saveData === "function") {
+            try {
+                const pending = this.saveData(STORAGE_RULES, this._rules);
+                if (pending && typeof pending.catch === "function") pending.catch(() => {});
+            } catch (err) {
+                console.error("[siyuan-doc-properties] save property rules failed:", err);
+            }
+        }
+        this._panels.forEach((panel) => {
+            if (panel && panel.isConnected) this.renderPanel(panel);
+        });
     }
 
     readCollapsed() {
@@ -218,6 +291,15 @@ class DocPropertiesPlugin extends Plugin {
                 this._orderCacheLoaded = true;
             } catch (err) {
                 console.error("[siyuan-doc-properties] load property order failed:", err);
+            }
+        }
+        this._rules = {};
+        if (typeof this.loadData === "function") {
+            try {
+                const savedRules = await this.loadData(STORAGE_RULES);
+                this._rules = this.normalizeRules(savedRules);
+            } catch (err) {
+                console.error("[siyuan-doc-properties] load property rules failed:", err);
             }
         }
         this._handlers = {
@@ -475,6 +557,86 @@ class DocPropertiesPlugin extends Plugin {
         this._docTimers.set(docId, timer);
     }
 
+    openRules(panel) {
+        const st = panel && panel.__sdpState;
+        const keys = st && st.loaded ? this.settleOrder(st) : [];
+        if (!keys.length) {
+            showMessage(this.t("rulesEmpty"), 3000, "info");
+            return;
+        }
+        const Dialog = siyuan.Dialog;
+        if (typeof Dialog !== "function") return;
+        const renderOptions = (current) => RENDER_CHOICES.map((choice) => {
+            const name = choice === "auto" ? this.t("renderAuto") : this.t("type_" + choice);
+            return `<option value="${choice}"${choice === current ? " selected" : ""}>${esc(name)}</option>`;
+        }).join("");
+        const rows = keys.map((key) => {
+            const rule = this.readRule(key);
+            return `<div class="sdp-rule-row" data-key="${esc(key)}">
+                <input class="sdp-rule-hidden" type="checkbox"${rule.hidden ? " checked" : ""} title="${esc(this.t("ruleHidden"))}" aria-label="${esc(this.t("ruleHidden"))}">
+                <span class="sdp-rule-key" title="${esc(key)}">${esc(this.defaultLabel(key))}</span>
+                <input class="b3-text-field sdp-rule-label" type="text" value="${esc(rule.label || "")}" placeholder="${esc(this.defaultLabel(key))}">
+                <select class="b3-select sdp-rule-render">${renderOptions(rule.render || "auto")}</select>
+            </div>`;
+        }).join("");
+        const dialog = new Dialog({
+            title: this.t("rulesTitle"),
+            width: "620px",
+            content: `<div class="b3-dialog__content sdp-rules">
+                <div class="sdp-rules-hint">${esc(this.t("rulesHint"))}</div>
+                <div class="sdp-rules-grid">
+                    <span class="sdp-rules-head">${esc(this.t("ruleHidden"))}</span>
+                    <span class="sdp-rules-head">${esc(this.t("addNamePlaceholder"))}</span>
+                    <span class="sdp-rules-head">${esc(this.t("ruleLabel"))}</span>
+                    <span class="sdp-rules-head">${esc(this.t("ruleRender"))}</span>
+                    ${rows}
+                </div>
+                <div class="sdp-rules-actions">
+                    <button class="b3-button b3-button--outline" type="button" data-role="rules-reset">${esc(this.t("rulesReset"))}</button>
+                    <span class="fn__flex-1"></span>
+                    <button class="b3-button b3-button--cancel" type="button" data-role="rules-cancel">${esc(this.t("cancel"))}</button>
+                    <button class="b3-button b3-button--text" type="button" data-role="rules-save">${esc(this.t("save"))}</button>
+                </div>
+            </div>`,
+        });
+        const collect = () => {
+            const next = {};
+            dialog.element.querySelectorAll(".sdp-rule-row").forEach((row) => {
+                const key = row.getAttribute("data-key") || "";
+                if (!key) return;
+                const hiddenBox = row.querySelector(".sdp-rule-hidden");
+                const labelInput = row.querySelector(".sdp-rule-label");
+                const renderSelect = row.querySelector(".sdp-rule-render");
+                const label = labelInput ? String(labelInput.value || "").trim() : "";
+                const render = renderSelect ? String(renderSelect.value || "auto") : "auto";
+                const rule = {};
+                if (hiddenBox && hiddenBox.checked) rule.hidden = true;
+                if (label && label !== this.defaultLabel(key)) rule.label = label;
+                if (render !== "auto") rule.render = render;
+                if (Object.keys(rule).length) next[key] = rule;
+            });
+            return next;
+        };
+        dialog.element.addEventListener("click", (ev) => {
+            const target = ev.target instanceof Element ? ev.target.closest("[data-role]") : null;
+            if (!target) return;
+            const role = target.getAttribute("data-role");
+            if (role === "rules-save") {
+                ev.preventDefault();
+                this.writeRules(collect());
+                showMessage(this.t("rulesSaved"), 2000, "info");
+                dialog.destroy();
+            } else if (role === "rules-reset") {
+                ev.preventDefault();
+                this.writeRules({});
+                dialog.destroy();
+            } else if (role === "rules-cancel") {
+                ev.preventDefault();
+                dialog.destroy();
+            }
+        });
+    }
+
     renderPanel(panel) {
         const st = panel && panel.__sdpState;
         if (!st) return;
@@ -483,10 +645,11 @@ class DocPropertiesPlugin extends Plugin {
         // Before the first refresh, attrs is empty; do not prune the order loaded
         // from plugin data until the document's actual attribute keys arrive.
         const keys = st.loaded ? this.settleOrder(st) : [];
+        const visibleKeys = keys.filter((key) => !this.isHiddenKey(key));
         const collapsed = !!st.collapsed;
         let bodyHtml = "";
         if (!collapsed) {
-            const rows = keys.map((key) => this.rowHtml(st, key, readonly)).join("");
+            const rows = visibleKeys.map((key) => this.rowHtml(st, key, readonly)).join("");
             const addRow = st.adding && !readonly ? this.addRowHtml(st) : "";
             const addBtn = readonly ? "" : `
                 <button class="sdp-add" type="button" data-action="add">
@@ -499,7 +662,8 @@ class DocPropertiesPlugin extends Plugin {
             <div class="sdp-header" data-action="toggle" role="button" tabindex="0" aria-expanded="${collapsed ? "false" : "true"}">
                 <span class="sdp-chevron">${icon("iconDown")}</span>
                 <span class="sdp-heading">${esc(this.t("properties"))}</span>
-                <span class="sdp-count">${keys.length}</span>
+                <span class="sdp-count">${visibleKeys.length}</span>
+                ${readonly ? "" : `<button class="sdp-icon-btn sdp-rules-btn" type="button" data-action="rules" title="${esc(this.t("rules"))}" aria-label="${esc(this.t("rules"))}">${icon("iconSettings")}</button>`}
             </div>
             ${bodyHtml}
             <span class="sdp-sr-only" data-role="sort-status" role="status" aria-live="polite"></span>`;
@@ -516,10 +680,11 @@ class DocPropertiesPlugin extends Plugin {
 
     rowHtml(st, key, readonly) {
         const builtin = BUILTIN_ATTRS.includes(key);
-        const label = builtin ? BUILTIN_LABELS[key] : key.slice(PREFIX.length);
+        const rule = this.readRule(key);
+        const label = rule.label || this.defaultLabel(key);
         const raw = st.attrs[key];
         const value = raw == null ? "" : String(raw);
-        const type = builtin ? "text" : detectType(value);
+        const type = this.resolvedType(key, value);
         const typeIcon = TYPE_ICONS[type] || TYPE_ICONS.text;
         const typeTitle = this.t("type_" + type);
         const editKind = st.editing && st.editing.key === key ? st.editing.kind : null;
@@ -544,11 +709,11 @@ class DocPropertiesPlugin extends Plugin {
             const draft = key === "alias" ? st.aliasDraft : st.tagsDraft;
             valueCell = `<div class="sdp-alias-values">${chips}${readonly ? "" : `<input class="sdp-input sdp-input--alias" data-role="${role}" type="text" value="${esc(draft || "")}" placeholder="" spellcheck="false" autocomplete="off">`}</div>`;
         } else if (editKind === "value") {
-            valueCell = `<input class="sdp-input" data-role="value-input" data-key="${esc(key)}" type="text" value="${esc(value)}" spellcheck="false" autocomplete="off">`;
+            valueCell = this.valueEditorHtml(key, value, type);
         } else {
             const actionAttr = readonly ? "" : ` data-action="edit-value" data-key="${esc(key)}"`;
             const titleAttr = readonly ? "" : ` title="${esc(this.t("editValueTitle"))}"`;
-            const cls = `sdp-value${type === "url" ? " sdp-value--link" : ""}${readonly ? " sdp-value--static" : ""}`;
+            const cls = `sdp-value${type === "url" ? " sdp-value--link" : ""}${type === "date" ? " sdp-value--date" : ""}${readonly ? " sdp-value--static" : ""}`;
             valueCell = `<span class="${cls}"${actionAttr}${titleAttr}>${esc(value)}</span>`;
         }
 
@@ -567,6 +732,20 @@ class DocPropertiesPlugin extends Plugin {
             ${valueCell}
             ${actionsCell}
         </div>`;
+    }
+
+    valueEditorHtml(key, value, type) {
+        const attrs = `data-role="value-input" data-key="${esc(key)}" spellcheck="false" autocomplete="off"`;
+        if (type === "date") {
+            const hasTime = /[ T]\d{2}:\d{2}/.test(value);
+            const inputType = hasTime ? "datetime-local" : "date";
+            const shown = hasTime ? String(value).replace(" ", "T").slice(0, 16) : String(value).slice(0, 10);
+            return `<input class="sdp-input sdp-input--date" ${attrs} type="${inputType}" value="${esc(shown)}">`;
+        }
+        if (type === "number") {
+            return `<input class="sdp-input" ${attrs} type="number" step="any" value="${esc(value)}">`;
+        }
+        return `<input class="sdp-input" ${attrs} type="text" value="${esc(value)}">`;
     }
 
     addRowHtml(st) {
@@ -693,6 +872,11 @@ class DocPropertiesPlugin extends Plugin {
                     ev.preventDefault();
                     this.startAdding(panel);
                     break;
+                case "rules":
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    this.openRules(panel);
+                    break;
                 default:
                     break;
             }
@@ -725,7 +909,7 @@ class DocPropertiesPlugin extends Plugin {
                     if (row) this.shiftProperty(panel, row.getAttribute("data-key") || "", ev.key === "ArrowUp" ? -1 : 1);
                     return;
                 }
-                if ((ev.key === "Enter" || ev.key === " ") && target instanceof Element && target.closest('[data-action="toggle"]')) {
+                if ((ev.key === "Enter" || ev.key === " ") && target instanceof Element && target.closest('[data-action="toggle"]') && !target.closest('[data-action="rules"]')) {
                     ev.preventDefault();
                     this.toggleCollapsed(panel);
                 }
@@ -905,9 +1089,9 @@ class DocPropertiesPlugin extends Plugin {
     }
 
     propertyLabel(key) {
-        return Object.prototype.hasOwnProperty.call(BUILTIN_LABELS, key)
-            ? BUILTIN_LABELS[key]
-            : String(key || "").slice(PREFIX.length);
+        const rule = this.readRule(key);
+        if (rule.label) return rule.label;
+        return this.defaultLabel(key);
     }
 
     announceSort(panel, key, index, total) {
@@ -1105,7 +1289,8 @@ class DocPropertiesPlugin extends Plugin {
         const st = panel && panel.__sdpState;
         if (!st || !st.editing || st.editing.kind !== "value") return;
         const key = st.editing.key;
-        const value = String(input ? input.value : "").trim();
+        let value = String(input ? input.value : "").trim();
+        if (input && input.type === "datetime-local") value = value.replace("T", " ");
         const old = st.attrs[key] == null ? "" : String(st.attrs[key]);
         if (!value || value === old) {
             if (key === "name" || key === "memo" || key === "bookmark") {
