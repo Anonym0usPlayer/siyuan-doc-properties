@@ -51,7 +51,13 @@ Requires SiYuan Note 3.8.0 or newer. The plugin uses SiYuan's `getBlockAttrs` an
 
 ## Changelog
 
-See [CHANGELOG.md](https://github.com/Anonym0usPlayer/siyuan-doc-properties/blob/main/CHANGELOG.md) for release notes.
+Latest release [**1.1.2**](https://github.com/Anonym0usPlayer/siyuan-doc-properties/releases/tag/v1.1.2) (2026-12-28):
+
+- With a Chinese IME, Enter while typing English only commits the candidate: the caret stays in the same input, the text is kept, and focus no longer jumps to the next field; alias and tag drafts are no longer submitted early.
+- The Bazaar preview now crops to the properties panel alone (document title plus the panel), without sidebar, file tree, or document body.
+- Both READMEs show the latest release notes inline, and the changelog links use absolute GitHub URLs so they open from the Bazaar detail page.
+
+See [CHANGELOG.md](https://github.com/Anonym0usPlayer/siyuan-doc-properties/blob/main/CHANGELOG.md) for every release.
 
 ## License
 

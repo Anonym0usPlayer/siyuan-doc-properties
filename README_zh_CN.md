@@ -50,7 +50,13 @@
 
 ## 更新日志
 
-版本变更见 [CHANGELOG.md](https://github.com/Anonym0usPlayer/siyuan-doc-properties/blob/main/CHANGELOG.md)。
+最新版本 [**1.1.2**](https://github.com/Anonym0usPlayer/siyuan-doc-properties/releases/tag/v1.1.2)（2026-12-28）：
+
+- 使用中文输入法时，输入英文后按回车只负责上屏：光标停在原输入框、内容保留，不再跳到下一个输入框；别名与标签的草稿也不会被提前变成一项。
+- 集市预览图改为只截取属性面板区域：文档标题与面板本身，不再包含侧边栏、文档树和正文。
+- README 直接展示最新版本的更新内容，更新日志链接改为 GitHub 绝对地址，在集市详情页里可以直接点开。
+
+完整版本记录见 [CHANGELOG.md](https://github.com/Anonym0usPlayer/siyuan-doc-properties/blob/main/CHANGELOG.md)。
 
 ## 许可证
 

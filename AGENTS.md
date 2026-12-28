@@ -22,6 +22,7 @@ zip -X -r /tmp/package.zip plugin.json index.js index.css README.md README_zh_CN
 
 1. 递增 `plugin.json` 的 `version`。
 2. 在 `CHANGELOG.md` 顶部的 `[未发布]` 下整理本次变更，发布时把该段改为 `[x.y.z] - YYYY-MM-DD` 并补上 `[未发布]` 空段与比较链接。
-3. 提交并打注解标签 `git tag -a vx.y.z -m "vx.y.z: 摘要"`，推送 `main` 与标签。
-4. `gh release create vx.y.z`，把文件先复制成 `/tmp/package.zip` 再上传（`gh` 会按文件名命名资产，用 `#label` 会得到 `package-1.0.1.zip` 这类错误名字）。
-5. 核对包内 `plugin.json` 的 `version` 与资产 sha256；集市 `stage/plugins.json` 只在每小时全量轮（:14 UTC）重建既有仓库条目，`heal` 不会重检。
+3. 把两份 README 末尾的「最新版本」列表换成新版本的要点（集市详情页显示的就是 README，用户不点开 `CHANGELOG.md` 也能看到本次改了什么），并核对更新日志链接仍是 GitHub 绝对地址——相对链接在集市内点不动。
+4. 提交并打注解标签 `git tag -a vx.y.z -m "vx.y.z: 摘要"`，推送 `main` 与标签。
+5. `gh release create vx.y.z`，把文件先复制成 `/tmp/package.zip` 再上传（`gh` 会按文件名命名资产，用 `#label` 会得到 `package-1.0.1.zip` 这类错误名字）。
+6. 核对包内 `plugin.json` 的 `version` 与资产 sha256；集市 `stage/plugins.json` 只在每小时全量轮（:14 UTC）重建既有仓库条目，`heal` 不会重检。

@@ -905,6 +905,9 @@ class DocPropertiesPlugin extends Plugin {
         panel.addEventListener("keydown", (ev) => {
             const target = ev.target;
             const st = panel.__sdpState;
+            // 输入法组合期间（isComposing 或 keyCode 229）的回车/Esc 属于候选词确认，交给输入法处理，
+            // 否则中文输入法下输入英文再回车会被当成提交，直接跳到下一个输入框
+            if (ev.isComposing || ev.keyCode === 229) return;
             if (st && st.sorting && ev.key === "Escape") {
                 ev.preventDefault();
                 this.finishSort(panel, false);

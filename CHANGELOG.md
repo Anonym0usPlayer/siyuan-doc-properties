@@ -4,9 +4,18 @@
 
 ## [未发布]
 
+（暂无）
+
+## [1.1.2] - 2026-12-28
+
+### 修复
+
+- 中文输入法组合态下的回车与 Esc 不再被当作面板提交动作：输入法里打英文后回车上屏，光标停在原输入框、已输内容保留，不再跳到下一个输入框或提前把别名/标签草稿变成一项。
+
 ### 文档
 
-- 两份 README 里的更新日志链接由相对路径改为 GitHub 绝对地址，在思源集市的插件详情页里点击可以直接打开 `CHANGELOG.md`（相对链接在集市内会指向思源自身的页面地址，点了没有反应）。
+- 两份 README 直接展示最新版本的更新内容，更新日志链接由相对路径改为 GitHub 绝对地址，在思源集市的插件详情页里点击可以直接打开 `CHANGELOG.md`（相对链接在集市内会指向思源自身的页面地址，点了没有反应）。
+- 集市预览图改为只截取属性面板区域：文档标题加面板本身，不再包含侧边栏、文档树与正文。
 
 ## [1.1.1] - 2026-12-28
 
@@ -63,7 +72,8 @@
 - 输入交互：新增属性与别名输入支持失焦或 Esc 自动确认，属性名为空时取消添加，行内值失焦即保存。
 - 按值推断显示类型（文本、数字、复选框、链接、日期、列表），跟随思源明暗主题，发布模式与只读模式下保持只读。
 
-[未发布]: https://github.com/Anonym0usPlayer/siyuan-doc-properties/compare/v1.1.1...HEAD
+[未发布]: https://github.com/Anonym0usPlayer/siyuan-doc-properties/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/Anonym0usPlayer/siyuan-doc-properties/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/Anonym0usPlayer/siyuan-doc-properties/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Anonym0usPlayer/siyuan-doc-properties/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/Anonym0usPlayer/siyuan-doc-properties/compare/v1.0.1...v1.0.2
